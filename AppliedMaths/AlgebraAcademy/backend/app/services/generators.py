@@ -1,0 +1,1109 @@
+"""Parametric exercise generators.
+
+Every generator takes (rng, difficulty) and returns a fully specified question whose correct answer is
+*computed with SymPy*, never typed in by hand. The same generator with a different seed yields a different
+instance, and several generators exist per skill, so retakes are not just "same question, new numbers".
+
+Registry: GENERATORS[skill_key] -> Generator(tags, difficulties, category, fn)
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+from typing import Callable
+
+import sympy as sp
+
+from . import concept_bank
+from . import mathcheck as mc
+from .questions import make_question
+
+LAM = sp.Symbol("lam")
+
+
+@dataclass
+class Generator:
+    key: str
+    tags: list[str]
+    difficulties: tuple[str, ...]
+    category: str
+    fn: Callable[[random.Random, str], dict]
+
+
+GENERATORS: dict[str, Generator] = {}
+
+
+def register(key: str, tags: list[str], difficulties: tuple[str, ...], category: str = "computational"):
+    def deco(fn):
+        GENERATORS[key] = Generator(key, tags, difficulties, category, fn)
+        return fn
+    return deco
+
+
+# --- helpers ----------------------------------------------------------------------------------
+
+def T(x) -> str:
+    return mc.tex(x)
+
+
+def mtex(m: sp.Matrix) -> str:
+    return mc.tex_matrix(m)
+
+
+def vtex(v) -> str:
+    return mc.tex_matrix(sp.Matrix(list(v)))
+
+
+def mrows(m: sp.Matrix) -> list[list[str]]:
+    return [[mc.text_value(m[i, j]) for j in range(m.cols)] for i in range(m.rows)]
+
+
+def vlist(v) -> list[list[str]]:
+    return [[mc.text_value(x)] for x in v]
+
+
+def nz(rng: random.Random, lo: int, hi: int) -> int:
+    v = 0
+    while v == 0:
+        v = rng.randint(lo, hi)
+    return v
+
+
+def rand_matrix(rng: random.Random, r: int, c: int, lo: int = -4, hi: int = 4) -> sp.Matrix:
+    return sp.Matrix(r, c, lambda i, j: rng.randint(lo, hi))
+
+
+def unimodular(rng: random.Random, n: int) -> sp.Matrix:
+    """Integer matrix with det ±1 and small entries (so inverses stay integral)."""
+    m = sp.eye(n)
+    for _ in range(n + 2):
+        i, j = rng.sample(range(n), 2)
+        m[i, :] = m[i, :] + rng.choice([-2, -1, 1, 2]) * m[j, :]
+    if rng.random() < 0.5:
+        i, j = rng.sample(range(n), 2)
+        m.row_swap(i, j)
+    return m
+
+
+def small(m: sp.Matrix, limit: int = 14) -> bool:
+    return all(abs(x) <= limit for x in m)
+
+
+def with_eigs(rng: random.Random, eigs: list[int]) -> tuple[sp.Matrix, sp.Matrix]:
+    """Return (A, P) with A = P diag(eigs) P^-1, integer entries and eigenvector matrix P."""
+    n = len(eigs)
+    for _ in range(200):
+        P = unimodular(rng, n)
+        A = P * sp.diag(*eigs) * P.inv()
+        if small(A) and small(P, 5):
+            return A, P
+    P = sp.eye(n)
+    return sp.diag(*eigs), P
+
+
+def distinct(rng: random.Random, n: int, lo: int = -4, hi: int = 5) -> list[int]:
+    return rng.sample(range(lo, hi + 1), n)
+
+
+def mc_question(rng, prompt, correct, wrong, *, explanation, hints, skill, difficulty, category="conceptual", meta=None):
+    options = [correct] + [w for w in wrong if w != correct]
+    rng.shuffle(options)
+    return make_question(type="multiple_choice", prompt=prompt, choices=options, answer={"index": options.index(correct)},
+                         explanation=explanation, hints=hints, skill=skill, difficulty=difficulty,
+                         category=category, meta=meta or {})
+
+
+def tf_question(prompt, value, *, explanation, hints, skill, difficulty, category="conceptual"):
+    return make_question(type="true_false", prompt=prompt, answer={"value": bool(value)}, explanation=explanation,
+                         hints=hints, skill=skill, difficulty=difficulty, category=category, meta={"justify": True})
+
+
+def num_question(prompt, value, *, explanation, hints, skill, difficulty, category="computational"):
+    return make_question(type="numeric", prompt=prompt, answer={"value": mc.text_value(value)}, explanation=explanation,
+                         hints=hints, skill=skill, difficulty=difficulty, category=category)
+
+
+def mat_question(prompt, m, *, explanation, hints, skill, difficulty, vector=False, mode="exact"):
+    return make_question(type="vector" if vector else "matrix", prompt=prompt,
+                         answer={"matrix": vlist(m) if vector else mrows(m), "mode": mode},
+                         explanation=explanation, hints=hints, skill=skill, difficulty=difficulty)
+
+
+def list_question(prompt, values, *, explanation, hints, skill, difficulty, multiset=True):
+    return make_question(type="number_list", prompt=prompt, answer={"values": [mc.text_value(v) for v in values],
+                                                                   "multiset": multiset},
+                         explanation=explanation, hints=hints, skill=skill, difficulty=difficulty)
+
+
+# =================================================================================================
+# Determinants
+# =================================================================================================
+
+@register("det.2x2", ["det"], ("beginner",))
+def det_2x2(rng, difficulty):
+    A = rand_matrix(rng, 2, 2, -6, 6)
+    d = A.det()
+    return num_question(
+        f"Compute the determinant of $$A={mtex(A)}.$$", d, skill="det.2x2", difficulty=difficulty,
+        hints=["For a $2\\times2$ matrix $\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}$ the determinant is $ad-bc$.",
+               f"Here $a={A[0,0]},\\ b={A[0,1]},\\ c={A[1,0]},\\ d={A[1,1]}$."],
+        explanation=f"$\\det A = {A[0,0]}\\cdot{A[1,1]} - {A[0,1]}\\cdot{A[1,0]} = {d}$.")
+
+
+@register("det.3x3", ["det"], ("intermediate",))
+def det_3x3(rng, difficulty):
+    A = rand_matrix(rng, 3, 3, -3, 4)
+    d = A.det()
+    r1 = A.row(0)
+    minors = [A.minor_submatrix(0, j).det() for j in range(3)]
+    return num_question(
+        f"Compute $\\det A$ for $$A={mtex(A)}.$$", d, skill="det.3x3", difficulty=difficulty,
+        hints=["Expand along the first row (cofactor expansion) with signs $+,-,+$.",
+               "Alternatively use row operations to create zeros before expanding."],
+        explanation=(f"Cofactor expansion along row 1: $\\det A={r1[0]}\\cdot({minors[0]})-({r1[1]})\\cdot({minors[1]})"
+                     f"+({r1[2]})\\cdot({minors[2]})={d}$."))
+
+
+@register("det.properties", ["det"], ("intermediate",), "conceptual")
+def det_properties(rng, difficulty):
+    n = rng.choice([2, 3, 4])
+    d = nz(rng, -3, 4)
+    k = rng.choice([2, 3, -1])
+    variants = [
+        (f"$A$ is an $n\\times n$ matrix with $n={n}$ and $\\det A={d}$. What is $\\det(A^T)$?", str(d), [str(-d), str(d * n), "0"],
+         "The determinant is unchanged by transposition: $\\det A^T=\\det A$."),
+        (f"$A$ is a $n\\times n$ matrix with $n={n}$ and $\\det A={d}$. What is $\\det({k}A)$?", str(k ** n * d),
+         [str(k * d), str(d), str(k + d)], f"Each of the $n$ rows is multiplied by ${k}$, hence $\\det({k}A)={k}^{{{n}}}\\det A={k ** n * d}$."),
+        (f"$A,B$ are $n\\times n$ matrices with $\\det A={d}$ and $\\det B=3$. What is $\\det(AB)$?", str(3 * d),
+         [str(d + 3), str(d), str(3)], "The determinant is multiplicative: $\\det(AB)=\\det A\\cdot\\det B$."),
+        (f"$A$ is an invertible matrix with $\\det A={d}$. What is $\\det(A^{{-1}})$?", str(sp.Rational(1, d)),
+         [str(d), str(-d), "1"], "From $AA^{-1}=I$ we get $\\det A\\cdot\\det A^{-1}=1$."),
+    ]
+    prompt, correct, wrong, expl = rng.choice(variants)
+    wrong = list(dict.fromkeys(w for w in wrong if w != correct))[:3]
+    fmt = lambda s: f"${mc.tex(sp.Rational(s))}$"
+    return mc_question(rng, prompt, fmt(correct), [fmt(w) for w in wrong], explanation=expl, skill="det.properties",
+                       difficulty=difficulty, category="conceptual",
+                       hints=["Recall the rules: transposition, product, scalar multiple and inverse."])
+
+
+@register("det.param", ["det"], ("advanced",))
+def det_param(rng, difficulty):
+    r1, r2 = rng.sample(range(-4, 5), 2)
+    k = sp.Symbol("k")
+    a = rng.choice([1, -1])
+    b = -r1 * r2 * a  # a*b = -r1*r2
+    c = -(r1 + r2)
+    A = sp.Matrix([[k, a], [b, k + c]])
+    return list_question(
+        f"For which values of $k$ is the matrix $$A={mc.tex_matrix(A)}$$ **not** invertible? Enter all values separated by commas.",
+        sorted({r1, r2}), skill="det.param", difficulty=difficulty, multiset=False,
+        hints=["A square matrix is invertible exactly when its determinant is non-zero.", "Compute $\\det A$ as a polynomial in $k$ and find its roots."],
+        explanation=f"$\\det A=k(k+({c}))-({a})({b})={sp.latex(sp.expand(A.det()))}=(k-({r1}))(k-({r2}))$, so $A$ is singular for $k\\in\\{{{r1},{r2}\\}}$.")
+
+
+@register("det.charpoly3", ["det", "eigen.char_poly"], ("advanced",))
+def det_symbolic_3x3(rng, difficulty):
+    A = rand_matrix(rng, 3, 3, -2, 3)
+    p = sp.expand((A - LAM * sp.eye(3)).det())
+    return make_question(
+        type="expression", skill="det.charpoly3", difficulty=difficulty, category="computational",
+        prompt=f"Compute $p(\\lambda)=\\det(A-\\lambda I)$ for $$A={mtex(A)}.$$ Write the polynomial in `lam`.",
+        answer={"expr": mc.text_value(p)},
+        hints=["Subtract $\\lambda$ from each diagonal entry, then expand the determinant.",
+               "Check: the constant term of $p$ equals $\\det A$ and the coefficient of $\\lambda^2$ is $\\operatorname{tr}A$ (up to sign $-1$)."],
+        explanation=f"$p(\\lambda)={sp.latex(p)}$. Sanity check: $p(0)=\\det A={A.det()}$.")
+
+
+# =================================================================================================
+# Inverses
+# =================================================================================================
+
+@register("inverse.2x2", ["inverse"], ("beginner",))
+def inverse_2x2(rng, difficulty):
+    while True:
+        A = rand_matrix(rng, 2, 2, -4, 5)
+        d = A.det()
+        if d in (1, -1, 2, -2, 3, -3):
+            break
+    inv = A.inv()
+    return mat_question(
+        f"Find the inverse of $$A={mtex(A)}.$$ Enter fractions like `1/2` if needed.", inv, skill="inverse.2x2",
+        difficulty=difficulty,
+        hints=["For $\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}$ the inverse is $\\frac1{ad-bc}\\begin{pmatrix}d&-b\\\\-c&a\\end{pmatrix}$.",
+               f"First compute $\\det A={d}$."],
+        explanation=f"$\\det A={d}$, so $A^{{-1}}=\\frac{{1}}{{{d}}}{mtex(sp.Matrix([[A[1,1], -A[0,1]], [-A[1,0], A[0,0]]]))}={mtex(inv)}$.")
+
+
+@register("inverse.invertible_tf", ["inverse", "det"], ("beginner",), "conceptual")
+def inverse_tf(rng, difficulty):
+    singular = rng.random() < 0.5
+    if singular:
+        a, b = rng.randint(1, 4), rng.randint(1, 4)
+        k = rng.choice([2, 3, -1, -2])
+        A = sp.Matrix([[a, b], [k * a, k * b]])
+    else:
+        while True:
+            A = rand_matrix(rng, 2, 2, -4, 5)
+            if A.det() != 0:
+                break
+    return tf_question(
+        f"The matrix $$A={mtex(A)}$$ is invertible.", not singular, skill="inverse.invertible_tf", difficulty=difficulty,
+        hints=["A square matrix is invertible if and only if its determinant is non-zero."],
+        explanation=f"$\\det A={A.det()}$, so $A$ is {'not ' if singular else ''}invertible.")
+
+
+@register("inverse.3x3", ["inverse"], ("advanced",))
+def inverse_3x3(rng, difficulty):
+    while True:
+        A = unimodular(rng, 3)
+        if small(A, 4) and small(A.inv(), 9) and A != sp.eye(3):
+            break
+    inv = A.inv()
+    return mat_question(
+        f"Compute $A^{{-1}}$ for $$A={mtex(A)}.$$", inv, skill="inverse.3x3", difficulty=difficulty,
+        hints=["Row reduce the augmented matrix $(A\\mid I)$ until the left block is $I$.",
+               f"Here $\\det A={A.det()}$, so the inverse has integer entries."],
+        explanation=f"Gauss–Jordan elimination on $(A\\mid I)$ gives $A^{{-1}}={mtex(inv)}$. Verify with $AA^{{-1}}=I$.")
+
+
+@register("inverse.solve", ["inverse"], ("intermediate",))
+def inverse_solve(rng, difficulty):
+    while True:
+        A = unimodular(rng, 2)
+        if A != sp.eye(2) and small(A, 5):
+            break
+    x = sp.Matrix([nz(rng, -3, 3), rng.randint(-3, 3)])
+    b = A * x
+    inv = A.inv()
+    return mat_question(
+        f"It is known that $$A^{{-1}}={mtex(inv)}.$$ Use this to solve $Ax=b$ for $$b={vtex(b)}.$$ Enter $x$ as a column vector.",
+        x, vector=True, skill="inverse.solve", difficulty=difficulty,
+        hints=["If $A$ is invertible, $Ax=b$ has the unique solution $x=A^{-1}b$.", "Multiply $A^{-1}$ by $b$."],
+        explanation=f"$x=A^{{-1}}b={mtex(inv)}{vtex(b)}={vtex(x)}$.")
+
+
+@register("inverse.param", ["inverse", "det"], ("advanced",))
+def inverse_param(rng, difficulty):
+    s, u, v = rng.choice([1, 2, 3]), rng.randint(1, 2), rng.randint(1, 3)
+    a, b = s * u * u, s * v * v
+    k = sp.Symbol("k")
+    A = sp.Matrix([[a, k], [k, b]])
+    root = sp.sqrt(a * b)
+    return list_question(
+        f"For which real $k$ is $$A={mc.tex_matrix(A)}$$ not invertible? List all such values.", [root, -root],
+        skill="inverse.param", difficulty=difficulty, multiset=False,
+        hints=["Singular $\\iff\\det A=0$.", "Solve $ab-k^2=0$ for $k$."],
+        explanation=f"$\\det A={a}\\cdot{b}-k^2=0\\Rightarrow k=\\pm{T(root)}$.")
+
+
+# =================================================================================================
+# Rank and nullity
+# =================================================================================================
+
+def _dependent_rows(rng, rows, cols, rank):
+    base = [sp.Matrix([[rng.randint(-3, 3) for _ in range(cols)]]) for _ in range(rank)]
+    out = list(base)
+    while len(out) < rows:
+        coeffs = [rng.randint(-2, 2) for _ in range(rank)]
+        out.append(sum((c * b for c, b in zip(coeffs, base)), sp.zeros(1, cols)))
+    rng.shuffle(out)
+    return sp.Matrix.vstack(*out)
+
+
+@register("rank.compute", ["rank"], ("beginner", "intermediate"))
+def rank_compute(rng, difficulty):
+    rows, cols = (3, 3) if difficulty == "beginner" else (3, 4)
+    for _ in range(100):
+        r = rng.choice([1, 2, 2, 3]) if difficulty == "intermediate" else rng.choice([2, 2, 3])
+        A = _dependent_rows(rng, rows, cols, min(r, cols))
+        if A.rank() == r:
+            break
+    return num_question(
+        f"Determine the rank of $$A={mtex(A)}.$$", A.rank(), skill="rank.compute", difficulty=difficulty,
+        hints=["Row reduce $A$ to echelon form; the rank is the number of non-zero rows (pivots).",
+               "Look for a row that is a linear combination of the others."],
+        explanation=f"Row reduction gives echelon form {mtex(A.rref()[0])} (reduced), which has {A.rank()} pivot(s), so $\\operatorname{{rank}}A={A.rank()}$.")
+
+
+@register("rank.nullity", ["rank", "linmap"], ("intermediate",))
+def rank_nullity(rng, difficulty):
+    A = _dependent_rows(rng, 3, 4, rng.choice([1, 2, 3]))
+    nullity = A.cols - A.rank()
+    return num_question(
+        f"Let $A={mtex(A)}$. What is $\\dim\\ker A$ (the nullity of $A$)?", nullity, skill="rank.nullity", difficulty=difficulty,
+        hints=["Use the rank–nullity theorem: $\\operatorname{rank}A+\\dim\\ker A=n$ (number of columns).", "Find the rank by row reduction first."],
+        explanation=f"$\\operatorname{{rank}}A={A.rank()}$ and $A$ has $4$ columns, hence $\\dim\\ker A=4-{A.rank()}={nullity}$.")
+
+
+@register("rank.bounds", ["rank"], ("beginner",), "conceptual")
+def rank_bounds(rng, difficulty):
+    m, n = rng.choice([(3, 5), (4, 2), (2, 6), (5, 3)])
+    r = min(m, n) + rng.choice([1, 2])
+    return tf_question(
+        f"A ${m}\\times {n}$ matrix can have rank ${r}$.", False, skill="rank.bounds", difficulty=difficulty,
+        hints=["The rank is the number of independent columns and also of independent rows."],
+        explanation=f"$\\operatorname{{rank}}\\le\\min(m,n)=\\min({m},{n})={min(m, n)}<{r}$.")
+
+
+# =================================================================================================
+# Linear independence, linear combinations, spans
+# =================================================================================================
+
+@register("indep.three_vectors", ["indep"], ("intermediate",))
+def indep_three(rng, difficulty):
+    dependent = rng.random() < 0.5
+    v1 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+    v2 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+    while v1.is_zero_matrix or sp.Matrix.hstack(v1, v2).rank() < 2:
+        v1 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+        v2 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+    if dependent:
+        a, b = nz(rng, -2, 2), nz(rng, -2, 2)
+        v3 = a * v1 + b * v2
+    else:
+        v3 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+        while sp.Matrix.hstack(v1, v2, v3).det() == 0:
+            v3 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+    M = sp.Matrix.hstack(v1, v2, v3)
+    d = M.det()
+    return tf_question(
+        f"The vectors $${vtex(v1)},\\quad {vtex(v2)},\\quad {vtex(v3)}$$ are linearly independent in $\\mathbb R^3$.",
+        d != 0, skill="indep.three_vectors", difficulty=difficulty,
+        hints=["Put the vectors as columns of a $3\\times3$ matrix.", "They are independent exactly when this matrix has non-zero determinant (rank 3)."],
+        explanation=f"The matrix with these columns has $\\det={d}$, hence the vectors are {'independent' if d != 0 else 'dependent'}.")
+
+
+@register("indep.param", ["indep"], ("advanced",))
+def indep_param(rng, difficulty):
+    k = sp.Symbol("k")
+    for _ in range(100):
+        v1 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+        v2 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+        v3 = sp.Matrix([rng.randint(-2, 3), rng.randint(-2, 3), k])
+        d = sp.expand(sp.Matrix.hstack(v1, v2, v3).det())
+        sol = sp.solve(d, k)
+        if len(sol) == 1 and d.coeff(k, 1) != 0:
+            break
+    val = sol[0]
+    return num_question(
+        f"For which value of $k$ are the vectors $${vtex(v1)},\\quad {vtex(v2)},\\quad {vtex(v3)}$$ linearly **dependent**?",
+        val, skill="indep.param", difficulty=difficulty,
+        hints=["Three vectors in $\\mathbb R^3$ are dependent exactly when the determinant of the matrix of columns is $0$.", "The determinant is linear in $k$; solve $\\det=0$."],
+        explanation=f"$\\det={sp.latex(d)}=0\\Rightarrow k={T(val)}$.")
+
+
+@register("lincomb.compute", ["lincomb"], ("beginner",))
+def lincomb_compute(rng, difficulty):
+    n = rng.choice([2, 3])
+    vs = [sp.Matrix([rng.randint(-3, 4) for _ in range(n)]) for _ in range(3)]
+    cs = [nz(rng, -3, 3) for _ in range(3)]
+    w = sum((c * v for c, v in zip(cs, vs)), sp.zeros(n, 1))
+    expr = " + ".join(f"({c}){vtex(v)}" for c, v in zip(cs, vs))
+    return mat_question(f"Compute the linear combination $${expr}.$$", w, vector=True, skill="lincomb.compute",
+                        difficulty=difficulty, hints=["Scale each vector first, then add component by component."],
+                        explanation=f"The result is ${vtex(w)}$.")
+
+
+@register("lincomb.express", ["lincomb", "indep"], ("intermediate",))
+def lincomb_express(rng, difficulty):
+    while True:
+        v1 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+        v2 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+        if sp.Matrix.hstack(v1, v2).rank() == 2:
+            break
+    a, b = nz(rng, -3, 3), nz(rng, -3, 3)
+    w = a * v1 + b * v2
+    return mat_question(
+        f"Write $w={vtex(w)}$ as a linear combination $w=\\alpha v_1+\\beta v_2$ of $v_1={vtex(v1)}$ and $v_2={vtex(v2)}$. Enter $(\\alpha,\\beta)$ as a vector.",
+        sp.Matrix([a, b]), vector=True, skill="lincomb.express", difficulty=difficulty,
+        hints=["Compare components: this gives a linear system for $\\alpha$ and $\\beta$.", "Use two of the three equations, then check the third."],
+        explanation=f"$\\alpha={a},\\ \\beta={b}$ since ${a}{vtex(v1)}+({b}){vtex(v2)}={vtex(w)}$.")
+
+
+@register("span.dimension", ["span", "basis"], ("intermediate",))
+def span_dimension(rng, difficulty):
+    n = rng.choice([3, 4])
+    r = rng.choice([2, 3])
+    A = _dependent_rows(rng, 4, n, r)
+    vecs = ", ".join(f"{vtex(A.row(i).T)}" for i in range(4))
+    return num_question(
+        f"What is the dimension of the subspace of $\\mathbb R^{n}$ spanned by the vectors $${vecs}?$$", A.rank(),
+        skill="span.dimension", difficulty=difficulty,
+        hints=["The dimension of a span equals the rank of the matrix whose rows (or columns) are the vectors.", "Row reduce."],
+        explanation=f"Stacking the vectors as rows gives a matrix of rank {A.rank()}, so the span has dimension {A.rank()}.")
+
+
+@register("span.membership", ["span", "lincomb"], ("intermediate",))
+def span_membership(rng, difficulty):
+    member = rng.random() < 0.5
+    while True:
+        v1 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+        v2 = sp.Matrix([rng.randint(-2, 3) for _ in range(3)])
+        if sp.Matrix.hstack(v1, v2).rank() == 2:
+            break
+    a, b = nz(rng, -2, 2), nz(rng, -2, 2)
+    w = a * v1 + b * v2
+    if not member:
+        w = w + sp.Matrix(v1.cross(v2))  # push w out of the plane along a normal vector
+    ins = sp.Matrix.hstack(v1, v2, w).rank() == 2
+    return tf_question(
+        f"The vector $w={vtex(w)}$ lies in $\\operatorname{{span}}\\{{v_1,v_2\\}}$ where $v_1={vtex(v1)}$, $v_2={vtex(v2)}$.", ins,
+        skill="span.membership", difficulty=difficulty, category="computational",
+        hints=["$w$ is in the span iff $\\alpha v_1+\\beta v_2=w$ has a solution.", "Equivalently the rank of $(v_1\\ v_2\\ w)$ equals the rank of $(v_1\\ v_2)$, i.e. $2$."],
+        explanation=f"$\\operatorname{{rank}}(v_1\\ v_2\\ w)={sp.Matrix.hstack(v1, v2, w).rank()}$ compared to $\\operatorname{{rank}}(v_1\\ v_2)=2$, so $w$ is {'' if ins else 'not '}in the span.")
+
+
+@register("basis.dim_solution_space", ["basis", "span", "rank"], ("advanced",))
+def dim_solution_space(rng, difficulty):
+    A = _dependent_rows(rng, 3, 5, rng.choice([2, 3]))
+    return num_question(
+        f"What is the dimension of the solution space $\\{{x\\in\\mathbb R^5 : Ax=0\\}}$ for $$A={mtex(A)}\\ ?$$", 5 - A.rank(),
+        skill="basis.dim_solution_space", difficulty=difficulty,
+        hints=["The solution space of $Ax=0$ is the kernel of $A$.", "Count free variables: $n-\\operatorname{rank}A$."],
+        explanation=f"$\\operatorname{{rank}}A={A.rank()}$, so $\\dim\\ker A=5-{A.rank()}={5 - A.rank()}$.")
+
+
+# =================================================================================================
+# Subspaces and vector spaces
+# =================================================================================================
+
+@register("subspace.which", ["subspace", "vspace"], ("beginner", "intermediate"), "conceptual")
+def subspace_which(rng, difficulty):
+    a, b, c = nz(rng, -3, 3), nz(rng, -3, 3), nz(rng, 1, 4)
+    good = [f"$\\{{(x,y,z)\\in\\mathbb R^3 : x+{a}y-{b}z=0\\}}$".replace("+-", "-").replace("--", "+"),
+            f"$\\{{(x,y,z)\\in\\mathbb R^3 : z={b}x\\}}$"]
+    bad = [(f"$\\{{(x,y,z)\\in\\mathbb R^3 : x+y+z={c}\\}}$", "does not contain the zero vector"),
+           ("$\\{(x,y,z)\\in\\mathbb R^3 : x\\ge 0\\}$", "is not closed under multiplication by negative scalars"),
+           ("$\\{(x,y,z)\\in\\mathbb R^3 : xy=0\\}$", "is not closed under addition"),
+           (f"$\\{{(x,y,z)\\in\\mathbb R^3 : z=x^2\\}}$", "is not closed under addition or scalar multiplication")]
+    chosen_good = rng.choice(good)
+    chosen_bad = rng.sample(bad, 3)
+    why = "; ".join(f"{s} {r}" for s, r in chosen_bad)
+    return mc_question(rng, "Which of the following is a subspace of $\\mathbb R^3$?", chosen_good, [s for s, _ in chosen_bad],
+                       explanation=f"The correct set is a solution set of a homogeneous linear equation, so it contains $0$ and is closed under both operations. The others fail: {why}.",
+                       hints=["Check the three conditions: contains $0$, closed under addition, closed under scalar multiplication.",
+                              "Test the zero vector first: it eliminates some candidates immediately."],
+                       skill="subspace.which", difficulty=difficulty)
+
+
+@register("subspace.tf", ["subspace"], ("intermediate",), "conceptual")
+def subspace_tf(rng, difficulty):
+    a = nz(rng, -3, 3)
+    options = [
+        (f"$W=\\{{(x,y)\\in\\mathbb R^2: y={a}x\\}}$ is a subspace of $\\mathbb R^2$.", True, "A line through the origin: $0\\in W$, and $(x,{a}x)+(x',{a}x')$, $\\lambda(x,{a}x)$ stay in $W$."),
+        (f"$W=\\{{(x,y)\\in\\mathbb R^2: y={a}x+1\\}}$ is a subspace of $\\mathbb R^2$.", False, "$(0,0)$ does not satisfy $y=" + f"{a}x+1$, so $0\\notin W$."),
+        ("$W=\\{(x,y)\\in\\mathbb R^2: y\\ge x\\}$ is a subspace of $\\mathbb R^2$.", False, "$(0,1)\\in W$ but $-1\\cdot(0,1)=(0,-1)\\notin W$."),
+        (f"$W=\\{{(x,y)\\in\\mathbb R^2: x^2=y^2\\}}$ is a subspace of $\\mathbb R^2$.", False, "$(1,1),(1,-1)\\in W$ but their sum $(2,0)\\notin W$."),
+    ]
+    prompt, val, why = rng.choice(options)
+    return tf_question(prompt, val, skill="subspace.tf", difficulty=difficulty,
+                       hints=["Test $0$, then try to find vectors in the set whose sum or multiple leaves it."], explanation=why)
+
+
+# =================================================================================================
+# Linear maps
+# =================================================================================================
+
+def _formula(A: sp.Matrix) -> str:
+    xs = sp.symbols("x y z")[:A.cols]
+    parts = [sp.latex(sp.expand(sum(A[i, j] * xs[j] for j in range(A.cols)))) for i in range(A.rows)]
+    return "(" + ",\\ ".join(parts) + ")"
+
+
+@register("linmap.is_linear", ["linmap"], ("beginner",), "conceptual")
+def linmap_is_linear(rng, difficulty):
+    a, b, c = nz(rng, -3, 3), nz(rng, -3, 3), nz(rng, 1, 4)
+    options = [
+        (f"$T:\\mathbb R^2\\to\\mathbb R^2$, $T(x,y)=({a}x+{b}y,\\ x-y)$ is linear.", True, "Both components are linear combinations of $x,y$, so $T(u+v)=T(u)+T(v)$ and $T(\\lambda u)=\\lambda T(u)$."),
+        (f"$T:\\mathbb R^2\\to\\mathbb R^2$, $T(x,y)=(x+{c},\\ y)$ is linear.", False, f"$T(0,0)=({c},0)\\ne 0$; a linear map sends $0$ to $0$."),
+        ("$T:\\mathbb R^2\\to\\mathbb R^2$, $T(x,y)=(xy,\\ y)$ is linear.", False, "$T(2(1,1))=T(2,2)=(4,2)$ but $2T(1,1)=(2,2)$."),
+        ("$T:\\mathbb R^2\\to\\mathbb R$, $T(x,y)=|x|+y$ is linear.", False, "$T(-1,0)=1\\ne -T(1,0)=-1$: homogeneity fails for $\\lambda=-1$."),
+    ]
+    prompt, val, why = rng.choice(options)
+    return tf_question(prompt, val, skill="linmap.is_linear", difficulty=difficulty,
+                       hints=["Check additivity and homogeneity, or look for a quick contradiction such as $T(0)\\neq0$."], explanation=why)
+
+
+@register("linmap.matrix", ["linmap", "basis.coordinates"], ("intermediate",))
+def linmap_matrix(rng, difficulty):
+    A = rand_matrix(rng, rng.choice([2, 3]), 3, -3, 4)
+    return mat_question(
+        f"The linear map $T:\\mathbb R^3\\to\\mathbb R^{A.rows}$ is given by $T(x,y,z)={_formula(A)}$. Find its matrix with respect to the standard bases.",
+        A, skill="linmap.matrix", difficulty=difficulty,
+        hints=["The columns of the matrix are the images $T(e_1),T(e_2),T(e_3)$ of the standard basis vectors.", "Read off the coefficients of $x$, $y$, $z$ in each component."],
+        explanation=f"The coefficient of $x$, $y$, $z$ in each row gives ${mtex(A)}$.")
+
+
+@register("linmap.image", ["linmap"], ("beginner",))
+def linmap_image(rng, difficulty):
+    A = rand_matrix(rng, 2, 2, -3, 4)
+    v = sp.Matrix([nz(rng, -3, 3), nz(rng, -3, 3)])
+    return mat_question(
+        f"Let $T:\\mathbb R^2\\to\\mathbb R^2$ have matrix $A={mtex(A)}$. Compute $T(v)$ for $v={vtex(v)}$.", A * v, vector=True,
+        skill="linmap.image", difficulty=difficulty, hints=["$T(v)=Av$: multiply the matrix by the column vector."],
+        explanation=f"$Av={mtex(A)}{vtex(v)}={vtex(A * v)}$.")
+
+
+@register("linmap.kernel_dim", ["linmap", "rank"], ("intermediate",))
+def linmap_kernel_dim(rng, difficulty):
+    A = _dependent_rows(rng, 3, 3, rng.choice([1, 2]))
+    ask_im = rng.random() < 0.5
+    val = A.rank() if ask_im else 3 - A.rank()
+    what = "\\dim\\operatorname{im}T" if ask_im else "\\dim\\ker T"
+    return num_question(
+        f"Let $T:\\mathbb R^3\\to\\mathbb R^3$, $T(x)=Ax$ with $$A={mtex(A)}.$$ Find ${what}$.", val, skill="linmap.kernel_dim", difficulty=difficulty,
+        hints=["$\\dim\\operatorname{im}T=\\operatorname{rank}A$.", "Rank–nullity: $\\dim\\ker T+\\dim\\operatorname{im}T=\\dim\\mathbb R^3=3$."],
+        explanation=f"$\\operatorname{{rank}}A={A.rank()}$, so $\\dim\\operatorname{{im}}T={A.rank()}$ and $\\dim\\ker T={3 - A.rank()}$.")
+
+
+@register("linmap.kernel_vector", ["linmap"], ("advanced",))
+def linmap_kernel_vector(rng, difficulty):
+    for _ in range(200):
+        A = rand_matrix(rng, 2, 3, -3, 3)
+        if A.rank() == 2:
+            break
+    ns = A.nullspace()[0]
+    den = sp.ilcm(*[sp.fraction(x)[1] for x in ns])
+    ns = ns * den
+    return mat_question(
+        f"The linear map $T:\\mathbb R^3\\to\\mathbb R^2$ has matrix $$A={mtex(A)}.$$ Give a non-zero vector in $\\ker T$ (any non-zero multiple of the kernel generator is accepted).",
+        ns, vector=True, mode="proportional", skill="linmap.kernel_vector", difficulty=difficulty,
+        hints=["Solve $Ax=0$; since the rank is $2$ there is exactly one free variable.", "Set the free variable to $1$ and solve for the others."],
+        explanation=f"Solving $Ax=0$ gives $\\ker T=\\operatorname{{span}}\\{{{vtex(ns)}\\}}$.")
+
+
+@register("linmap.composition", ["linmap"], ("advanced",))
+def linmap_composition(rng, difficulty):
+    A = rand_matrix(rng, 2, 3, -2, 3)  # T: R^3 -> R^2
+    B = rand_matrix(rng, 2, 2, -2, 3)  # S: R^2 -> R^2
+    return mat_question(
+        f"$T:\\mathbb R^3\\to\\mathbb R^2$ has matrix $A={mtex(A)}$ and $S:\\mathbb R^2\\to\\mathbb R^2$ has matrix $B={mtex(B)}$. Find the matrix of $S\\circ T$.",
+        B * A, skill="linmap.composition", difficulty=difficulty,
+        hints=["Composition of linear maps corresponds to matrix multiplication, with the map applied *first* on the right.", "The matrix is $BA$ (not $AB$, which is not even defined here)."],
+        explanation=f"$[S\\circ T]=BA={mtex(B * A)}$.")
+
+
+@register("linmap.injective", ["linmap"], ("advanced",), "conceptual")
+def linmap_injective(rng, difficulty):
+    n, m = rng.sample(range(2, 6), 2)
+    if n > m:
+        return tf_question(f"Every linear map $T:\\mathbb R^{n}\\to\\mathbb R^{m}$ is injective.", False, skill="linmap.injective",
+                           difficulty=difficulty, hints=["Use rank–nullity."],
+                           explanation=f"$\\dim\\ker T\\ge {n}-{m}>0$, so the kernel is non-trivial and $T$ is not injective.")
+    return tf_question(f"Some linear map $T:\\mathbb R^{n}\\to\\mathbb R^{m}$ is surjective.", False, skill="linmap.injective",
+                       difficulty=difficulty, hints=["The image has dimension at most $n$."],
+                       explanation=f"$\\dim\\operatorname{{im}}T\\le {n}<{m}$, so the image cannot be all of $\\mathbb R^{m}$.")
+
+
+# =================================================================================================
+# Bases and coordinates
+# =================================================================================================
+
+def _basis_matrix(rng, n):
+    while True:
+        P = unimodular(rng, n)
+        if P != sp.eye(n) and small(P, 4):
+            return P
+
+
+@register("basis.coordinates", ["basis.coordinates", "basis"], ("intermediate",))
+def basis_coordinates(rng, difficulty):
+    n = rng.choice([2, 3])
+    P = _basis_matrix(rng, n)
+    c = sp.Matrix([nz(rng, -3, 3) for _ in range(n)])
+    v = P * c
+    bs = ",\\ ".join(vtex(P[:, j]) for j in range(n))
+    return mat_question(
+        f"$\\mathcal B=\\left({bs}\\right)$ is a basis of $\\mathbb R^{n}$. Find the coordinate vector $[v]_{{\\mathcal B}}$ of $v={vtex(v)}$.",
+        c, vector=True, skill="basis.coordinates", difficulty=difficulty,
+        hints=["Solve $c_1b_1+\\dots+c_nb_n=v$.", "Equivalently $[v]_{\\mathcal B}=P^{-1}v$ where the columns of $P$ are the basis vectors."],
+        explanation=f"$[v]_{{\\mathcal B}}={vtex(c)}$ because ${'+'.join(f'({c[j]})' + vtex(P[:, j]) for j in range(n))}={vtex(v)}$.")
+
+
+@register("basis.from_coordinates", ["basis.coordinates", "basis"], ("beginner",))
+def basis_from_coordinates(rng, difficulty):
+    n = 2
+    P = _basis_matrix(rng, n)
+    c = sp.Matrix([nz(rng, -3, 3) for _ in range(n)])
+    bs = ",\\ ".join(vtex(P[:, j]) for j in range(n))
+    return mat_question(
+        f"$\\mathcal B=\\left({bs}\\right)$ is a basis of $\\mathbb R^{2}$ and $[v]_{{\\mathcal B}}={vtex(c)}$. Find $v$ in standard coordinates.",
+        P * c, vector=True, skill="basis.from_coordinates", difficulty=difficulty,
+        hints=["Coordinates are the coefficients: $v=c_1b_1+c_2b_2$."], explanation=f"$v={c[0]}b_1+({c[1]})b_2={vtex(P * c)}$.")
+
+
+@register("basis.change_matrix", ["basis.coordinates"], ("advanced",))
+def basis_change_matrix(rng, difficulty):
+    P = _basis_matrix(rng, 2)
+    bs = ",\\ ".join(vtex(P[:, j]) for j in range(2))
+    return mat_question(
+        f"For the basis $\\mathcal B=\\left({bs}\\right)$ of $\\mathbb R^2$ find the matrix $Q$ with $[v]_{{\\mathcal B}}=Qv$ for every $v\\in\\mathbb R^2$ (standard coordinates).",
+        P.inv(), skill="basis.change_matrix", difficulty=difficulty,
+        hints=["The matrix $P$ with the basis vectors as columns satisfies $v=P[v]_{\\mathcal B}$.", "So $Q=P^{-1}$."],
+        explanation=f"$P={mtex(P)}$ and $Q=P^{{-1}}={mtex(P.inv())}$.")
+
+
+# =================================================================================================
+# Eigenvalues and eigenvectors
+# =================================================================================================
+
+def with_matrix(rng, J: sp.Matrix):
+    n = J.rows
+    for _ in range(300):
+        P = unimodular(rng, n)
+        A = P * J * P.inv()
+        if small(A, 12) and small(P, 4):
+            return A, P
+    return J, sp.eye(n)
+
+
+@register("eigen.charpoly2", ["eigen.char_poly"], ("beginner",))
+def eigen_charpoly2(rng, difficulty):
+    A = rand_matrix(rng, 2, 2, -4, 5)
+    p = sp.expand((A - LAM * sp.eye(2)).det())
+    return make_question(
+        type="expression", skill="eigen.charpoly2", difficulty=difficulty, category="computational",
+        prompt=f"Compute the characteristic polynomial $p(\\lambda)=\\det(A-\\lambda I)$ of $$A={mtex(A)}.$$ Type it using `lam` for $\\lambda$.",
+        answer={"expr": mc.text_value(p)},
+        hints=["$A-\\lambda I$ subtracts $\\lambda$ from the diagonal entries.", "For $2\\times2$: $p(\\lambda)=\\lambda^2-\\operatorname{tr}(A)\\lambda+\\det A$."],
+        explanation=f"$p(\\lambda)=({A[0,0]}-\\lambda)({A[1,1]}-\\lambda)-({A[0,1]})({A[1,0]})={sp.latex(p)}$.")
+
+
+@register("eigen.charpoly_factored", ["eigen.char_poly", "eigen.eigenvalues"], ("intermediate",))
+def eigen_charpoly_factored(rng, difficulty):
+    eigs = distinct(rng, 2)
+    A, _ = with_eigs(rng, eigs)
+    p = sp.expand((A - LAM * sp.eye(2)).det())
+    return make_question(
+        type="expression", skill="eigen.charpoly_factored", difficulty=difficulty, category="computational",
+        prompt=f"Find the characteristic polynomial of $$A={mtex(A)}$$ in factored form $(\\lambda-\\lambda_1)(\\lambda-\\lambda_2)$. Use `lam`.",
+        answer={"expr": mc.text_value(sp.factor(p))},
+        hints=["Compute $\\det(A-\\lambda I)=\\lambda^2-\\operatorname{tr}(A)\\lambda+\\det A$.", "Find its integer roots."],
+        explanation=f"$p(\\lambda)={sp.latex(p)}={sp.latex(sp.factor(p))}$.")
+
+
+@register("eigen.eigenvalues_2x2", ["eigen.eigenvalues"], ("beginner",))
+def eigen_eigenvalues_2x2(rng, difficulty):
+    eigs = distinct(rng, 2)
+    A, _ = with_eigs(rng, eigs)
+    return list_question(
+        f"Find all eigenvalues of $$A={mtex(A)}.$$ Separate them by commas.", eigs, skill="eigen.eigenvalues_2x2", difficulty=difficulty,
+        hints=["Solve $\\det(A-\\lambda I)=0$.", f"For $2\\times2$ matrices: $\\lambda^2-\\operatorname{{tr}}(A)\\lambda+\\det A=0$; here $\\operatorname{{tr}}A={A.trace()}$, $\\det A={A.det()}$."],
+        explanation=f"$\\lambda^2-({A.trace()})\\lambda+({A.det()})=0$ has roots ${eigs[0]}$ and ${eigs[1]}$.")
+
+
+@register("eigen.eigenvalues_triangular", ["eigen.eigenvalues"], ("beginner",))
+def eigen_eigenvalues_triangular(rng, difficulty):
+    d = [rng.randint(-3, 4) for _ in range(3)]
+    A = sp.Matrix(3, 3, lambda i, j: d[i] if i == j else (rng.randint(-3, 4) if j > i else 0))
+    if rng.random() < 0.5:
+        A = A.T
+    return list_question(
+        f"Find all eigenvalues of $$A={mtex(A)}$$ listed with their algebraic multiplicity (repeat a value if it occurs more than once).", d,
+        skill="eigen.eigenvalues_triangular", difficulty=difficulty,
+        hints=["For a triangular matrix, $\\det(A-\\lambda I)$ is the product of the diagonal entries $a_{ii}-\\lambda$."],
+        explanation=f"The matrix is triangular, so the eigenvalues are the diagonal entries: {', '.join(str(x) for x in d)}.")
+
+
+@register("eigen.eigenvalues_3x3", ["eigen.eigenvalues"], ("advanced",))
+def eigen_eigenvalues_3x3(rng, difficulty):
+    eigs = distinct(rng, 3, -3, 4)
+    A, _ = with_eigs(rng, eigs)
+    return list_question(
+        f"Find all eigenvalues of $$A={mtex(A)}.$$", eigs, skill="eigen.eigenvalues_3x3", difficulty=difficulty,
+        hints=["Use $\\operatorname{tr}A=\\lambda_1+\\lambda_2+\\lambda_3$ and $\\det A=\\lambda_1\\lambda_2\\lambda_3$ to test candidates.",
+               "Compute $p(\\lambda)=\\det(A-\\lambda I)$ and look for integer roots dividing the constant term."],
+        explanation=f"$\\operatorname{{tr}}A={A.trace()}$, $\\det A={A.det()}$ and $p(\\lambda)={sp.latex(sp.factor((A - LAM * sp.eye(3)).det()))}$.")
+
+
+@register("eigen.trace_det", ["eigen.eigenvalues"], ("intermediate",))
+def eigen_trace_det(rng, difficulty):
+    eigs = [rng.randint(-3, 4) for _ in range(3)]
+    ask_det = rng.random() < 0.5
+    val = sp.prod(eigs) if ask_det else sum(eigs)
+    what = "\\det A" if ask_det else "\\operatorname{tr}A"
+    return num_question(
+        f"A $3\\times3$ matrix $A$ has eigenvalues ${eigs[0]},{eigs[1]},{eigs[2]}$ (with algebraic multiplicity). What is ${what}$?",
+        val, skill="eigen.trace_det", difficulty=difficulty, category="conceptual",
+        hints=["The determinant is the product and the trace is the sum of the eigenvalues, counted with algebraic multiplicity."],
+        explanation=f"{'Product' if ask_det else 'Sum'} of the eigenvalues $={val}$.")
+
+
+@register("eigen.polynomial_transform", ["eigen.eigenvalues"], ("intermediate",))
+def eigen_polynomial_transform(rng, difficulty):
+    lam = rng.randint(-3, 4)
+    a, b = nz(rng, -3, 3), nz(rng, -3, 3)
+    val = lam ** 2 + a * lam + b
+    return num_question(
+        f"$v$ is an eigenvector of $A$ with eigenvalue $\\lambda={lam}$. Then $v$ is also an eigenvector of $B=A^2+({a})A+({b})I$. What is the corresponding eigenvalue of $B$?",
+        val, skill="eigen.polynomial_transform", difficulty=difficulty, category="conceptual",
+        hints=["Apply $B$ to $v$ and use $Av=\\lambda v$ repeatedly: $A^2v=\\lambda^2v$."],
+        explanation=f"$Bv=(\\lambda^2+({a})\\lambda+({b}))v$, so the eigenvalue is ${lam}^2+({a})({lam})+({b})={val}$.")
+
+
+@register("eigen.eigenvector", ["eigen.eigenvector"], ("intermediate",))
+def eigen_eigenvector(rng, difficulty):
+    n = 2 if rng.random() < 0.6 else 3
+    eigs = distinct(rng, n, -3, 4)
+    A, P = with_eigs(rng, eigs)
+    i = rng.randrange(n)
+    lam = eigs[i]
+    return mat_question(
+        f"$A={mtex(A)}$ has the eigenvalue $\\lambda={lam}$. Find an eigenvector for $\\lambda={lam}$ (any non-zero multiple is accepted).",
+        P[:, i], vector=True, mode="proportional", skill="eigen.eigenvector", difficulty=difficulty,
+        hints=[f"Solve $(A-{lam}I)v=0$.", "Row reduce $A-\\lambda I$; it must have a non-trivial kernel."],
+        explanation=f"$A-{lam}I={mtex(A - lam * sp.eye(n))}$ has kernel spanned by ${vtex(P[:, i])}$.")
+
+
+@register("eigen.is_eigenvector", ["eigen.eigenvector"], ("beginner",))
+def eigen_is_eigenvector(rng, difficulty):
+    eigs = distinct(rng, 2, -3, 4)
+    A, P = with_eigs(rng, eigs)
+    good = rng.random() < 0.5
+    v = P[:, 0] * rng.choice([1, 2, -1]) if good else P[:, 0] + P[:, 1]
+    Av = A * v
+    return tf_question(
+        f"$v={vtex(v)}$ is an eigenvector of $A={mtex(A)}$.", good, skill="eigen.is_eigenvector", difficulty=difficulty, category="computational",
+        hints=["Compute $Av$ and check whether it is a scalar multiple of $v$ (and $v\\ne0$)."],
+        explanation=f"$Av={vtex(Av)}$, which is {'a multiple of $v$' if good else 'not a multiple of $v$'}.")
+
+
+@register("eigen.multiplicities", ["eigen.multiplicity"], ("advanced",))
+def eigen_multiplicities(rng, difficulty):
+    lam, mu = rng.sample(range(-3, 4), 2)
+    defective = rng.random() < 0.5
+    J = sp.Matrix([[lam, 1, 0], [0, lam, 0], [0, 0, mu]]) if defective else sp.diag(lam, lam, mu)
+    A, _ = with_matrix(rng, J)
+    geo = 3 - (A - lam * sp.eye(3)).rank()
+    return mat_question(
+        f"For $$A={mtex(A)}$$ the number $\\lambda={lam}$ is an eigenvalue. Give its algebraic and geometric multiplicity as the vector $(a,\\,g)$.",
+        sp.Matrix([2, geo]), vector=True, skill="eigen.multiplicities", difficulty=difficulty,
+        hints=["The algebraic multiplicity is the multiplicity of $\\lambda$ as a root of $\\det(A-\\lambda I)$.",
+               f"The geometric multiplicity is $\\dim\\ker(A-{lam}I)=3-\\operatorname{{rank}}(A-{lam}I)$."],
+        explanation=f"$p(\\lambda)=-(\\lambda-{lam})^2(\\lambda-{mu})$ gives $a=2$. $\\operatorname{{rank}}(A-{lam}I)={(A - lam * sp.eye(3)).rank()}$, so $g={geo}$.")
+
+
+@register("eigen.diagonalizable_tf", ["eigen.diagonalizable"], ("intermediate",))
+def eigen_diagonalizable_tf(rng, difficulty):
+    kind = rng.choice(["distinct", "defective", "scalar_repeat"])
+    if kind == "distinct":
+        A, _ = with_eigs(rng, distinct(rng, 3, -3, 4))
+        diag, why = True, "It has three distinct eigenvalues, hence three independent eigenvectors."
+    elif kind == "defective":
+        lam, mu = rng.sample(range(-3, 4), 2)
+        A, _ = with_matrix(rng, sp.Matrix([[lam, 1, 0], [0, lam, 0], [0, 0, mu]]))
+        diag, why = False, f"$\\lambda={lam}$ has algebraic multiplicity $2$ but $\\operatorname{{rank}}(A-{lam}I)=2$, so geometric multiplicity $1<2$."
+    else:
+        lam, mu = rng.sample(range(-3, 4), 2)
+        A, _ = with_matrix(rng, sp.diag(lam, lam, mu))
+        diag, why = True, f"$\\lambda={lam}$ has algebraic and geometric multiplicity $2$, and $\\mu={mu}$ has $1$: the eigenspaces add up to dimension $3$."
+    return tf_question(f"The matrix $$A={mtex(A)}$$ is diagonalizable over $\\mathbb R$.", diag, skill="eigen.diagonalizable_tf",
+                       difficulty=difficulty, category="computational",
+                       hints=["Find the eigenvalues, then compare algebraic and geometric multiplicities."], explanation=why)
+
+
+@register("eigen.diagonal_form", ["eigen.diagonalizable"], ("advanced",))
+def eigen_diagonal_form(rng, difficulty):
+    eigs = distinct(rng, 2, -3, 4)
+    A, P = with_eigs(rng, eigs)
+    D = sp.diag(*eigs)
+    return mat_question(
+        f"The columns of $P={mtex(P)}$ are eigenvectors of $A={mtex(A)}$. Compute $D=P^{{-1}}AP$.", D, skill="eigen.diagonal_form",
+        difficulty=difficulty, hints=["$D$ is diagonal; the $j$-th diagonal entry is the eigenvalue belonging to the $j$-th column of $P$.",
+                                       "Compute $AP$ first: its $j$-th column is $\\lambda_j p_j$."],
+        explanation=f"$AP=P D$ with $D={mtex(D)}$.")
+
+
+# =================================================================================================
+# Vector space axioms (curated, verified bank) and conceptual statements
+# =================================================================================================
+
+_AXIOM_BANK = [
+    ("$\\mathbb R^2$ with the usual addition and the scalar multiplication $k\\cdot(x,y)=(kx,\\,0)$",
+     "The rule $1\\cdot v=v$ fails.",
+     ["Addition is not commutative.", "There is no zero vector.", "It is not closed under addition."],
+     "$1\\cdot(x,y)=(x,0)\\ne(x,y)$ whenever $y\\neq 0$. All other axioms hold."),
+    ("the set of positive real numbers with the usual addition and multiplication",
+     "It is not closed under multiplication by negative scalars (and has no zero vector).",
+     ["Addition is not associative.", "It is not closed under addition.", "Addition is not commutative."],
+     "$(-1)\\cdot 3=-3$ is not positive; also $0$ is not positive."),
+    ("the set of polynomials of degree exactly $2$ with the usual operations",
+     "It is not closed under addition.",
+     ["Scalar multiplication is not associative.", "Addition is not commutative.", "It does not contain any non-zero element."],
+     "$(x^2+x)+(-x^2)=x$ has degree $1$."),
+    ("$\\{(x,y)\\in\\mathbb R^2: x\\ge 0\\}$ with the usual operations",
+     "It is not closed under scalar multiplication.",
+     ["It is not closed under addition.", "It does not contain the zero vector.", "Addition is not commutative."],
+     "$(-1)\\cdot(1,0)=(-1,0)$ has negative first coordinate."),
+]
+
+
+@register("vspace.why_not", ["vspace"], ("beginner", "intermediate"), "conceptual")
+def vspace_why_not(rng, difficulty):
+    desc, correct, wrong, expl = rng.choice(_AXIOM_BANK)
+    return mc_question(rng, f"Consider {desc}. Which statement correctly explains why it is **not** a vector space?", correct, wrong,
+                       explanation=expl, skill="vspace.why_not", difficulty=difficulty,
+                       hints=["Test closure under both operations, the zero vector and the rule $1\\cdot v=v$ on concrete vectors."])
+
+
+def _make_statement_gen(fam: str):
+    items = [s for s in concept_bank.STATEMENTS if s[0] == fam]
+    diffs = tuple(sorted({s[4] for s in items}, key=["beginner", "intermediate", "advanced"].index))
+
+    def fn(rng, difficulty):
+        pool = [s for s in items if s[4] == difficulty] or items
+        _, stmt, truth, why, diff = rng.choice(pool)
+        return tf_question(stmt, truth, skill=f"concept.{fam}", difficulty=difficulty,
+                           hints=["Look for a counterexample, or recall the relevant definition/theorem."], explanation=why)
+    return diffs, fn
+
+
+for _fam in sorted({s[0] for s in concept_bank.STATEMENTS}):
+    _diffs, _fn = _make_statement_gen(_fam)
+    GENERATORS[f"concept.{_fam}"] = Generator(f"concept.{_fam}", [_fam], _diffs, "conceptual", _fn)
+
+
+# =================================================================================================
+# Guided (five-stage) exercises
+# =================================================================================================
+
+def _stage(rng, stage_no, label, prompt, correct, wrong, explanation, hint):
+    q = mc_question(rng, prompt, correct, wrong, explanation=explanation, hints=[hint], skill="guided",
+                    difficulty="beginner", category="conceptual", meta={"stage": label})
+    return q
+
+
+def _guided(prompt, steps, skill, difficulty, explanation):
+    for i, s in enumerate(steps):
+        s.setdefault("meta", {})["stage"] = ["Understand the problem", "Identify the concept", "Choose the method",
+                                              "Perform the calculation", "Interpret the result"][i]
+    return make_question(type="multi_step", prompt=prompt, steps=steps, skill=skill, difficulty=difficulty,
+                         category="computational", explanation=explanation, hints=[])
+
+
+def guided_det(rng):
+    singular = rng.random() < 0.4
+    while True:
+        A = rand_matrix(rng, 3, 3, -3, 4)
+        if singular:
+            A[2, :] = A[0, :] * nz(rng, -2, 2) + A[1, :] * rng.randint(-2, 2)
+        d = A.det()
+        if (d == 0) == singular:
+            break
+    steps = [
+        _stage(rng, 1, "u", "What are you being asked to decide?", "Whether $A$ has an inverse.",
+               ["Whether $A$ is symmetric.", "The eigenvectors of $A$.", "The rank of a different matrix."],
+               "The problem asks about invertibility.", "Read the last sentence of the problem."),
+        _stage(rng, 2, "c", "Which quantity decides whether a square matrix is invertible?", "Its determinant.",
+               ["Its trace.", "The sum of its entries.", "Its largest entry."],
+               "$A$ is invertible iff $\\det A\\neq0$.", "Think of the characterisation $\\det A\\ne0$."),
+        _stage(rng, 3, "m", "Which method computes a $3\\times3$ determinant correctly?", "Cofactor expansion along a row or column.",
+               ["Multiply the diagonal entries (valid for all matrices).", "Add all entries.", "Transpose the matrix and take the trace."],
+               "Cofactor expansion (or row reduction) works for every square matrix; the diagonal product only for triangular ones.", "Which method works for *every* square matrix?"),
+        num_question(f"Compute $\\det A$ for $A={mtex(A)}$.", d, skill="guided", difficulty="beginner",
+                     hints=["Expand along the first row: $a_{11}M_{11}-a_{12}M_{12}+a_{13}M_{13}$."],
+                     explanation=f"$\\det A={d}$."),
+        _stage(rng, 5, "i", f"You found $\\det A={d}$. What follows?",
+               "$A$ is not invertible." if d == 0 else "$A$ is invertible.",
+               ["$A$ is invertible." if d == 0 else "$A$ is not invertible.", "$A$ has no eigenvalues.", "$A$ is the zero matrix."],
+               "A zero determinant means singular; non-zero means invertible.", "Use the criterion from step 2."),
+    ]
+    return _guided(f"**Guided problem.** Decide whether $$A={mtex(A)}$$ is invertible.", steps, "guided.det", "intermediate",
+                   f"$\\det A={d}$, so $A$ is {'not ' if d == 0 else ''}invertible.")
+
+
+def guided_inverse(rng):
+    while True:
+        A = rand_matrix(rng, 2, 2, -4, 5)
+        if A.det() in (1, -1, 2, -2):
+            break
+    inv = A.inv()
+    d = A.det()
+    steps = [
+        _stage(rng, 1, "u", "What object do you have to produce?", "A matrix $B$ with $AB=BA=I$.",
+               ["A number $\\lambda$ with $Av=\\lambda v$.", "A vector in $\\ker A$.", "The rank of $A$."],
+               "The inverse is defined by $AA^{-1}=A^{-1}A=I$.", "Look at the notation $A^{-1}$."),
+        _stage(rng, 2, "c", "When does the inverse of a square matrix exist?", "Exactly when $\\det A\\neq0$.",
+               ["Exactly when $\\det A=0$.", "Exactly when all entries are positive.", "Always."],
+               "$A$ is invertible iff $\\det A\\ne 0$.", "Think about singular matrices."),
+        _stage(rng, 3, "m", "Which formula gives the inverse of $\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}$?",
+               "$\\frac1{ad-bc}\\begin{pmatrix}d&-b\\\\-c&a\\end{pmatrix}$",
+               ["$\\frac1{ad-bc}\\begin{pmatrix}a&-b\\\\-c&d\\end{pmatrix}$", "$\\frac1{ad+bc}\\begin{pmatrix}d&b\\\\c&a\\end{pmatrix}$", "$\\begin{pmatrix}d&-c\\\\-b&a\\end{pmatrix}$"],
+               "Swap the diagonal, negate the off-diagonal, divide by the determinant.", "Check it on the identity matrix."),
+        mat_question(f"Compute $A^{{-1}}$ for $A={mtex(A)}$ (determinant ${d}$).", inv, skill="guided", difficulty="beginner",
+                     hints=["Insert $a,b,c,d$ into the formula."], explanation=f"$A^{{-1}}={mtex(inv)}$."),
+        _stage(rng, 5, "i", "How can you verify your answer?", "Multiply $A\\cdot A^{-1}$ and check that you get $I$.",
+               ["Check that the trace is $1$.", "Check that $A^{-1}$ has positive entries.", "No check is possible."],
+               "The defining property is $AA^{-1}=I$.", "Use the definition."),
+    ]
+    return _guided(f"**Guided problem.** Find the inverse of $$A={mtex(A)}.$$", steps, "guided.inverse", "beginner", f"$A^{{-1}}={mtex(inv)}$.")
+
+
+def guided_eigen(rng):
+    eigs = distinct(rng, 2)
+    A, P = with_eigs(rng, eigs)
+    steps = [
+        _stage(rng, 1, "u", "What are eigenvalues of $A$?", "Numbers $\\lambda$ for which $Av=\\lambda v$ has a solution $v\\ne0$.",
+               ["Numbers $\\lambda$ with $A=\\lambda I$.", "The entries on the diagonal of $A$ (always).", "Numbers $\\lambda$ with $\\det A=\\lambda$."],
+               "That is the definition.", "Recall the definition $Av=\\lambda v$, $v\\neq0$."),
+        _stage(rng, 2, "c", "Which condition characterises eigenvalues?", "$\\det(A-\\lambda I)=0$.",
+               ["$\\det(A)=\\lambda$.", "$A-\\lambda I=0$.", "$\\operatorname{tr}(A)=\\lambda$."],
+               "$(A-\\lambda I)v=0$ has a non-zero solution iff $A-\\lambda I$ is singular.", "A non-zero kernel means singular."),
+        _stage(rng, 3, "m", "Which procedure finds the eigenvalues?", "Expand $\\det(A-\\lambda I)$ and solve the polynomial equation.",
+               ["Row reduce $A$ and read off the pivots.", "Transpose $A$ and compare.", "Compute $A^2$."],
+               "Characteristic polynomial, then its roots.", "Use the condition from step 2."),
+        list_question(f"Find the eigenvalues of $A={mtex(A)}$.", eigs, skill="guided", difficulty="beginner",
+                      hints=[f"$\\lambda^2-({A.trace()})\\lambda+({A.det()})=0$."], explanation=f"$\\lambda={eigs[0]},{eigs[1]}$."),
+        _stage(rng, 5, "i", "What does it imply that the two eigenvalues are distinct?", "$A$ has two independent eigenvectors, hence is diagonalizable.",
+               ["$A$ is not invertible.", "$A$ is not diagonalizable.", "$A$ is symmetric."],
+               "Eigenvectors for distinct eigenvalues are independent; in $\\mathbb R^2$ two independent vectors form a basis.", "Think about independence of eigenvectors."),
+    ]
+    return _guided(f"**Guided problem.** Find the eigenvalues of $$A={mtex(A)}$$ and decide what they tell you.", steps, "guided.eigen", "beginner",
+                   f"Eigenvalues ${eigs[0]}$ and ${eigs[1]}$; $A$ is diagonalizable.")
+
+
+def guided_independence(rng):
+    while True:
+        v = [sp.Matrix([rng.randint(-2, 3) for _ in range(3)]) for _ in range(3)]
+        M = sp.Matrix.hstack(*v)
+        if rng.random() < 0.5 or M.det() == 0:
+            break
+    d = M.det()
+    vs = ",\\quad ".join(vtex(x) for x in v)
+    steps = [
+        _stage(rng, 1, "u", "What do you have to decide?", "Whether any vector is a combination of the others.",
+               ["Whether the vectors are orthogonal.", "Whether the vectors have equal length.", "Whether the vectors are eigenvectors."],
+               "Independence = no redundancy.", "Read the question again."),
+        _stage(rng, 2, "c", "Which statement is equivalent to linear independence of $v_1,v_2,v_3$?", "$c_1v_1+c_2v_2+c_3v_3=0$ only for $c_1=c_2=c_3=0$.",
+               ["$c_1v_1+c_2v_2+c_3v_3=0$ for some $c_i$.", "All $v_i$ are non-zero.", "The $v_i$ are pairwise different."],
+               "That is the definition.", "Recall the definition."),
+        _stage(rng, 3, "m", "Three vectors in $\\mathbb R^3$: which test is efficient?", "Compute the determinant of the matrix with the vectors as columns.",
+               ["Compare their first coordinates.", "Add them up.", "Compute their dot products only."],
+               "Determinant non-zero iff independent (square case).", "Which test needs a single number?"),
+        num_question(f"Compute the determinant of the matrix with columns ${vs}$.", d, skill="guided", difficulty="beginner",
+                     hints=["Expand along a row or column with many zeros."], explanation=f"$\\det={d}$."),
+        _stage(rng, 5, "i", f"With $\\det={d}$, the vectors are...", "linearly dependent." if d == 0 else "linearly independent.",
+               ["linearly independent." if d == 0 else "linearly dependent.", "orthogonal.", "a basis of $\\mathbb R^2$."],
+               "Zero determinant means dependent.", "Use step 3."),
+    ]
+    return _guided(f"**Guided problem.** Decide whether $${vs}$$ are linearly independent.", steps, "guided.independence", "intermediate",
+                   f"$\\det={d}$: {'dependent' if d == 0 else 'independent'}.")
+
+
+def guided_rank(rng):
+    A = _dependent_rows(rng, 3, 4, rng.choice([2, 3]))
+    r = A.rank()
+    steps = [
+        _stage(rng, 1, "u", "What do the rank and the nullity of a $3\\times 4$ matrix describe?", "Rank: dimension of the image. Nullity: dimension of the kernel.",
+               ["Rank: number of zeros. Nullity: number of rows.", "Rank: determinant. Nullity: trace.", "They are the same number."],
+               "Rank = $\\dim\\operatorname{im}$, nullity $=\\dim\\ker$.", "Think of the linear map $x\\mapsto Ax$."),
+        _stage(rng, 2, "c", "Which theorem relates rank and nullity?", "Rank–nullity: $\\operatorname{rank}A+\\dim\\ker A=n$.",
+               ["Cayley–Hamilton.", "Spectral theorem.", "Cramer's rule."], "That is the rank–nullity theorem.", "It involves the number of columns."),
+        _stage(rng, 3, "m", "How do you find the rank?", "Row reduce and count the pivots.", ["Count the non-zero entries.", "Take the determinant.", "Add the diagonal."],
+               "Pivots of the echelon form.", "Use Gaussian elimination."),
+        num_question(f"Find the rank of $A={mtex(A)}$.", r, skill="guided", difficulty="beginner", hints=["Eliminate below the first pivot, then continue."],
+                     explanation=f"$\\operatorname{{rank}}A={r}$."),
+        num_question(f"Using rank–nullity, find $\\dim\\ker A$ ($A$ has 4 columns).", 4 - r, skill="guided", difficulty="beginner",
+                     hints=["$\\dim\\ker A=4-\\operatorname{rank}A$."], explanation=f"$4-{r}={4 - r}$."),
+    ]
+    return _guided(f"**Guided problem.** Find the rank and the nullity of $$A={mtex(A)}.$$", steps, "guided.rank", "beginner",
+                   f"rank ${r}$, nullity ${4 - r}$.")
+
+
+GUIDED = {"det": guided_det, "inverse": guided_inverse, "eigen": guided_eigen, "indep": guided_independence, "rank": guided_rank}
+
+
+# =================================================================================================
+# Public API
+# =================================================================================================
+
+def tag_matches(topic_tag: str, gen_tag: str) -> bool:
+    return topic_tag == gen_tag or gen_tag.startswith(topic_tag + ".")
+
+
+def generators_for_tags(tags: list[str], difficulty: str | None = None, category: str | None = None,
+                        exclude_category: str | None = None) -> list[Generator]:
+    out = []
+    for g in GENERATORS.values():
+        if difficulty and difficulty not in g.difficulties:
+            continue
+        if category and g.category != category:
+            continue
+        if exclude_category and g.category == exclude_category:
+            continue
+        if any(tag_matches(t, gt) for t in tags for gt in g.tags):
+            out.append(g)
+    return out
+
+
+def generate(key: str, difficulty: str, seed: int) -> dict:
+    g = GENERATORS[key]
+    if difficulty not in g.difficulties:
+        difficulty = g.difficulties[0]
+    q = g.fn(random.Random(seed), difficulty)
+    q["meta"] = {**q.get("meta", {}), "generator": key, "seed": seed, "difficulty": difficulty}
+    return q
+
+
+def generate_for_tags(tags: list[str], difficulty: str, seed: int, avoid: set[str] | None = None,
+                      category: str | None = None, tries: int = 25, exclude_category: str | None = None) -> dict | None:
+    """Pick a generator for the tags/difficulty and instantiate it; skips fingerprints in `avoid`."""
+    avoid = avoid or set()
+    rng = random.Random(seed)
+    pool = (generators_for_tags(tags, difficulty, category, exclude_category)
+            or generators_for_tags(tags, None, category, exclude_category))
+    if not pool:
+        return None
+    for _ in range(tries):
+        g = rng.choice(pool)
+        diff = difficulty if difficulty in g.difficulties else g.difficulties[0]
+        q = generate(g.key, diff, rng.randrange(1, 10 ** 9))
+        if q["fingerprint"] not in avoid:
+            return q
+    return None
+
+
+def generate_guided(tags: list[str], seed: int) -> dict | None:
+    fams = [t.split(".")[0] for t in tags]
+    for fam in fams:
+        if fam in GUIDED:
+            q = GUIDED[fam](random.Random(seed))
+            q["meta"] = {**q.get("meta", {}), "generator": "guided." + fam, "seed": seed}
+            return q
+    return None
+
+
+def instantiate(meta: dict) -> dict | None:
+    """Re-create a generated question from its stored generator key + seed."""
+    key = meta.get("generator")
+    if not key:
+        return None
+    if key.startswith("guided."):
+        fam = key.split(".", 1)[1]
+        q = GUIDED[fam](random.Random(meta["seed"]))
+        q["meta"] = {**q.get("meta", {}), "generator": key, "seed": meta["seed"]}
+        return q
+    return generate(key, meta.get("difficulty", GENERATORS[key].difficulties[0]), meta["seed"])
+
+
+# =================================================================================================
+# Proof tasks (curated rubrics, self-assessed)
+# =================================================================================================
+
+def _make_proof_gen(fam: str):
+    items = [p for p in concept_bank.PROOFS if p[0] == fam]
+    diffs = tuple(sorted({p[4] for p in items}, key=["beginner", "intermediate", "advanced"].index))
+
+    def fn(rng, difficulty):
+        pool = [p for p in items if p[4] == difficulty] or items
+        _, prompt, criteria, model, diff = rng.choice(pool)
+        return make_question(type="proof", prompt=prompt, difficulty=difficulty, category="proof", skill=f"proof.{fam}",
+                             answer={"criteria": criteria, "model": model}, explanation=model,
+                             hints=["Write down exactly what has to be shown, then use the definitions step by step."])
+    return diffs, fn
+
+
+for _fam in sorted({p[0] for p in concept_bank.PROOFS}):
+    _diffs, _fn = _make_proof_gen(_fam)
+    GENERATORS[f"proof.{_fam}"] = Generator(f"proof.{_fam}", [_fam], _diffs, "proof", _fn)

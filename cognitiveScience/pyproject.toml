@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ctxemo"
+version = "0.1.0"
+description = "Context-aware emotion recognition (EMOTIC / MELD) - ML informed by cognitive science"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pandas",
+    "pillow",
+    "scipy",
+    "pyarrow",
+    "opencv-python-headless",
+]
+
+[project.optional-dependencies]
+# Heavy / platform-specific packages are optional so the data layer and tests run anywhere.
+ml = ["torch", "torchvision", "transformers"]
+pose = ["mediapipe"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["ctxemo*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

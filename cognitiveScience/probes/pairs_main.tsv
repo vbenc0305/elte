@@ -1,0 +1,101 @@
+pair_id	caption_A	caption_B	expected
+M001	has just been told that a close relative was in an accident	has just been told that a close relative passed an exam	A<B
+M002	is waiting outside a hospital room for test results	is waiting outside a hall to receive an award	A<B
+M003	has just lost their job after a company announcement	has just been offered a better job after an interview	A<B
+M004	is at a funeral service for a family member	is at a wedding celebration for a family member	A<B
+M005	is looking at a damaged car after a crash	is looking at a brand new car that was just bought	A<B
+M006	has just missed the last train home on a cold night	has just caught the last train home on a cold night	A<B
+M007	is being told off in front of colleagues	is being congratulated in front of colleagues	A<B
+M008	is holding an exam paper with a failing grade	is holding an exam paper with the top grade	A<B
+M009	is watching their team lose the final in the last minute	is watching their team win the final in the last minute	A<B
+M010	is searching for a lost child in a crowded place	is playing hide and seek with a child in a crowded place	A<B
+M011	is cleaning up after a flood has entered the house	is cleaning up after a birthday party at the house	A<B
+M012	is reading a letter that rejects their application	is reading a letter that accepts their application	A<B
+M013	is stuck in a stopped lift with no phone signal	is riding a lift up to a rooftop with a view	A<B
+M014	is standing in front of a police officer who is writing a fine	is standing in front of a police officer who is giving directions	A<B
+M015	is packing boxes after receiving an eviction notice	is packing boxes before moving into a house they bought	A<B
+M016	is sitting alone at a table set for two and nobody has come	is sitting at a table set for two and a friend is just arriving	A<B
+M017	is at the dentist about to have a tooth pulled out	is at the dentist for a routine cleaning	A<B
+M018	is watching a house burn down	is watching a bonfire at a village festival	A<B
+M019	is in the middle of a dispute with a neighbour	is in the middle of a chat with a neighbour	A<B
+M020	is carrying heavy bags in a sudden downpour without shelter	is carrying shopping bags on a warm sunny afternoon	A<B
+M021	is being searched at an airport after being picked out of the queue	is being waved through an airport after a quick check	A<B
+M022	is hearing a loud alarm go off in the building	is hearing the bells ring at a village fair	A<B
+M023	is waiting for a bus that has been cancelled again	is waiting for a bus that has just arrived early	A<B
+M024	has just broken a valuable vase belonging to a friend	has just been given a valuable vase by a friend	A<B
+M025	is standing in a long queue that has not moved for an hour	is standing at the front of a short queue	A<B
+M026	is attending a meeting where their project was cancelled	is attending a meeting where their project was approved	A<B
+M027	has just been left by their partner	has just accepted a marriage proposal from their partner	A<B
+M028	is watching a relative board a plane for a long time away	is welcoming a relative off a plane after a long time away	A<B
+M029	is looking into an empty fridge with no money to buy food	is looking into a full fridge before hosting a dinner	A<B
+M030	is lost in an unfamiliar city after dark	is walking in a familiar city centre in daylight with friends	A<B
+M031	is sitting through a lecture that has been going on for three hours	is sitting through a short lecture that ends early	A<B
+M032	is on a ship in a violent storm	is on a ship in fine weather at sunset	A<B
+M033	has been told that the flight was cancelled and the next one is in a week	has been told that they have been upgraded to the front cabin	A<B
+M034	is being questioned by a stranger who accuses them of stealing	is being asked for directions by a stranger who thanks them for helping	A<B
+M035	is attending a goodbye party for a friend who is leaving for good	is attending a welcome party for a friend who has just arrived to stay	A<B
+M036	is watching a pet being taken to the vet in a serious condition	is watching a pet playing in a garden	A<B
+M037	has just heard medical test results showing a serious illness	has just heard medical test results showing they are fully healthy	A<B
+M038	is at the scene of a road accident waiting for an ambulance	is at the side of a street parade waiting for the band	A<B
+M039	has just spilled a drink on a stranger at a party	has just been handed a drink by a friend at a party	A<B
+M040	is working late again with an unfinished deadline	is leaving work early for the start of a holiday	A<B
+M041	is pushing a broken-down car along a road	is driving a convertible along a coastal road	A<B
+M042	is being booed by an audience while performing	is being applauded by an audience while performing	A<B
+M043	is sitting in a dark room after a power cut that has lasted for days	is sitting in a candlelit room at a dinner arranged by friends	A<B
+M044	is hearing that a friend has lied about them	is hearing that a friend has spoken well of them	A<B
+M045	is returning to a house that has been broken into	is returning to a house decorated for a welcome-home party	A<B
+M046	is waiting to testify against someone in a courtroom	is waiting to give a toast at a friend's party	A<B
+M047	is being pulled out of a competition because of an injury	is being lifted onto shoulders after winning a competition	A<B
+M048	is watching floodwater rise outside the window	is watching snow fall outside the window on a holiday morning	A<B
+M049	is sorting through the belongings of a person who has recently died	is sorting through old photos from a holiday with friends	A<B
+M050	is being mocked for a mistake by a group of classmates	is being cheered on by a group of classmates for a good answer	A<B
+M051	is stuck in heavy traffic and will miss an important appointment	is driving on an empty road with plenty of time to spare	A<B
+M052	is navigating in the countryside with a phone that has no battery left	is navigating in the countryside with a clear map and a full battery	A<B
+M053	is being escorted out of a building by security staff	is being escorted to the stage by the organisers	A<B
+M054	is looking at a restaurant bill much larger than expected	is looking at a restaurant bill much smaller than expected	A<B
+M055	is tending to an injured friend after a fall on a hike	is sitting with a friend at the summit after a hike	A<B
+M056	is watching their home town on the news after a disaster	is watching their home town on the news in a report about a festival	A<B
+M057	is being bullied by a group of older children	is being taught a game by a group of older children	A<B
+M058	has just been told that the concert they travelled to is sold out and they cannot enter	has just been told that the concert they travelled to has free seats at the front	A<B
+M059	is at a graveside placing flowers	is at a flower market choosing flowers for a party	A<B
+M060	is searching through rubble after an earthquake	is searching through a box of old toys in an attic	A<B
+M061	is receiving a parking fine for the car they just parked	is receiving a gift-wrapped present from a delivery person	A<B
+M062	is being told to leave a restaurant for causing a disturbance	is being told that their table is ready at a restaurant they booked	A<B
+M063	is searching for the car keys while late for an important flight	is checking in for a flight with hours to spare	A<B
+M064	has just been informed that their home loan was refused	has just been informed that their home loan was approved	A<B
+M065	is watching a friend being taken away in an ambulance	is watching a friend being handed a trophy on stage	A<B
+M066	is standing in a field of ruined crops after a hailstorm	is standing in a field of ripe crops before the harvest	A<B
+M067	is stranded on a roadside in freezing weather	is sitting beside a fireplace in a warm cabin	A<B
+M068	is in a waiting room about to be called in to hear a verdict	is in a waiting room about to be called in to collect a prize	A<B
+M069	has just been told that their pet has gone missing	has just been told that their pet has been found safe	A<B
+M070	is facing a shouting crowd outside the building	is facing a waving crowd outside the building	A<B
+M071	is eating a meal that has gone cold after a long wait	is eating a freshly cooked meal served immediately	A<B
+M072	has just realised that their wallet and passport were stolen on holiday	has just found the wallet and passport they had misplaced on holiday	A<B
+M073	is being sent to the principal's office	is being sent to the stage for the school prize	A<B
+M074	is looking at a collapsed bridge on their usual route	is looking at a newly opened bridge on their usual route	A<B
+M075	is listening to a speech announcing a long lockdown	is listening to a speech announcing the end of a long lockdown	A<B
+M076	is alone in a hospital bed on a holiday	is surrounded by family in a hospital room after a baby was born	A<B
+M077	is climbing a steep cliff without a rope	is climbing a low indoor wall with a rope and an instructor	A<B
+M078	is holding a phone after a message said their request was denied	is holding a phone after a message said their request was granted	A<B
+M079	is moving through a crowd that is pushing in all directions	is moving through a crowd that is politely making way	A<B
+M080	is being questioned for hours in a small room	is being interviewed for a short time on a television show	A<B
+M081	is handing in their resignation after being passed over for promotion	is handing out sweets after being promoted	A<B
+M082	is stirring a pot of burnt food just before guests arrive	is stirring a pot of perfectly cooked food just before guests arrive	A<B
+M083	is walking home in the rain with a broken umbrella	is walking home in light rain with a new umbrella	A<B
+M084	is attending a court hearing about custody of a child	is attending a naming ceremony for a child	A<B
+M085	is standing at a bus stop while a stranger is following them	is standing at a bus stop where an old friend has just spotted them	A<B
+M086	is reading a newspaper on a bench	is reading a book on a bench	none
+M087	is waiting at a traffic light	is waiting at a pedestrian crossing	none
+M088	is carrying a bag across a street	is carrying a box across a street	none
+M089	is sitting in a train carriage	is sitting in a bus	none
+M090	is talking on the phone about a delivery	is talking on the phone about a booking	none
+M091	is standing in a museum	is standing in a library	none
+M092	is walking along a river	is walking along a road	none
+M093	is looking at a menu in a cafe	is looking at a map in a cafe	none
+M094	is queuing at a ticket office	is queuing at a post office	none
+M095	is taking a photograph of a building	is taking a photograph of a bridge	none
+M096	is checking the time on a watch	is checking the time on a phone	none
+M097	is writing notes in a classroom	is writing notes in an office	none
+M098	is putting on a coat before going out	is taking off a coat after coming in	none
+M099	is talking with a colleague about a schedule	is talking with a colleague about a delivery	none
+M100	is standing on a platform waiting for a train	is standing at a stop waiting for a tram	none

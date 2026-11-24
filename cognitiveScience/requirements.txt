@@ -1,0 +1,13 @@
+# Core (data layer, preprocessing, audit, tests) - runs on CPU, no GPU needed
+numpy
+pandas
+pillow
+scipy
+pyarrow
+opencv-python-headless
+pytest
+
+# Optional - install in a Python 3.10-3.12 environment with a CUDA GPU for model training:
+#   pip install torch torchvision transformers
+# Optional - pose backend:
+#   pip install mediapipe

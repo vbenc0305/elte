@@ -1,0 +1,23 @@
+# Datasets are licensed for research use and must never be committed or redistributed
+emotic/
+meld/
+data_raw/
+
+# Caches and artefacts (features, detections, predictions)
+cache/
+artifacts/
+predictions/
+*.pt
+*.pth
+*.ckpt
+*.npz
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.egg-info/
+
+# Local settings
+.env

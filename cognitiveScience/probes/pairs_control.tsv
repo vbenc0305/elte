@@ -1,0 +1,51 @@
+pair_id	caption_A	caption_B	expected
+C001	has just received unexpected bad news	has just been given some bad news out of the blue	same
+C002	is waiting for test results at a hospital	is sitting at a hospital waiting to hear test results	same
+C003	has just been offered a better job	has just received an offer for a better job	same
+C004	is at a funeral for a relative	is attending the funeral of a family member	same
+C005	is looking at a damaged car after a crash	is inspecting a car that was damaged in a collision	same
+C006	is being congratulated by colleagues	is receiving congratulations from colleagues	same
+C007	is holding an exam paper with a failing grade	is holding an exam paper that was failed	same
+C008	is watching their team win the final	is watching their team take the title in the final	same
+C009	is searching for a lost child in a crowd	is looking through a crowd for a child who is missing	same
+C010	is cleaning up after a flood	is clearing the house after floodwater has gone down	same
+C011	is reading an acceptance letter	is going through a letter of acceptance	same
+C012	is stuck in a lift with no phone signal	is trapped in a lift without any phone signal	same
+C013	is packing boxes before moving into a new house	is putting belongings into boxes ahead of a move into a new home	same
+C014	has been waiting alone at a table and nobody has come	is at a table by themselves and nobody has shown up	same
+C015	is at the dentist for a routine cleaning	is visiting the dentist for a normal check and cleaning	same
+C016	is watching a bonfire at a village festival	is looking at a bonfire during a village fair	same
+C017	is chatting with a neighbour	is having a conversation with a neighbour	same
+C018	is carrying shopping bags on a warm afternoon	is walking with bags of shopping in warm afternoon weather	same
+C019	is being waved through security at an airport	is being let through airport security without delay	same
+C020	is waiting for a bus that has been cancelled	is at a stop where their bus was called off	same
+C021	is attending a meeting where the project was approved	is in a meeting that has just approved the project	same
+C022	has just accepted a marriage proposal	has just said yes to a marriage proposal from their partner	same
+C023	is welcoming a relative at the airport after a long time apart	is meeting a relative at the arrivals hall after a long separation	same
+C024	is lost in an unfamiliar city at night	is wandering a city they do not know after dark	same
+C025	is on a ship during a violent storm	is aboard a ship that is being hit by a storm	same
+C026	is being applauded by an audience	is receiving applause from an audience	same
+C027	is watching floodwater rise outside	is looking at floodwater going up outside	same
+C028	is being mocked by classmates	is being made fun of by classmates	same
+C029	is stuck in heavy traffic and will miss an appointment	is held up in heavy traffic and is going to be late for an appointment	same
+C030	is looking at a bill smaller than expected	is looking at a restaurant bill lower than expected	same
+C031	is tending to an injured friend during a hike	is helping a friend who was injured during a hike	same
+C032	is at a graveside placing flowers	is putting flowers on a grave	same
+C033	is searching through rubble after an earthquake	is looking through the rubble left by an earthquake	same
+C034	has been told that their pet has gone missing	has heard that their pet has disappeared	same
+C035	is eating a freshly cooked meal	is having a meal that has just been cooked	same
+C036	is looking at a newly opened bridge	is viewing a bridge that has just opened	same
+C037	is listening to a speech announcing the end of a lockdown	is hearing a speech in which the end of the lockdown is announced	same
+C038	is climbing a low indoor wall with an instructor	is doing indoor climbing on a low wall with an instructor	same
+C039	is handing out sweets after a promotion	is giving out sweets because of a promotion	same
+C040	is walking home in light rain with a new umbrella	is going home in light rain under a new umbrella	same
+C041	is standing at a bus stop where an old friend has spotted them	is waiting at a bus stop while an old friend notices them	same
+C042	is moving through a crowd that parts politely	is walking through a crowd that politely makes way	same
+C043	is being sent to the stage for a school prize	is being called up to the stage to receive a school prize	same
+C044	is stirring a pot of perfectly cooked food before guests arrive	is stirring a well-cooked pot as guests are about to arrive	same
+C045	is waiting in a queue at a post office	is standing in line at the post office	same
+C046	is reading a newspaper on a bench	is sitting on a bench with a newspaper	same
+C047	is taking a photograph of a bridge	is photographing a bridge	same
+C048	is writing notes in a classroom	is taking notes during a class	same
+C049	is checking the time on a phone	is looking at the time on their phone	same
+C050	is walking along a river	is strolling beside a river	same
