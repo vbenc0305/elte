@@ -1,4 +1,4 @@
-﻿"""Builds the learning structure of a chapter (lessons + exercises) from imported source blocks.
+"""Builds the learning structure of a chapter (lessons + exercises) from imported source blocks.
 
 Lecture text is always shown verbatim and labelled as such. Anything added by the app (intuition, common mistakes,
 worked examples computed with SymPy, generated exercises) is labelled "supplementary" so that the student can always
@@ -13,8 +13,9 @@ from typing import Any
 
 from .. import clock
 from .. import db as dbm
+from ..errors import unprocessable
 from . import concept_bank, generators
-from .exercise_store import insert_exercise
+from .exercise_store import insert_exercise, lesson_exercises
 from .source_exercises import concept_links_for_topic, source_reference, topic_blocks
 
 PRACTICE_SIZE = 6
@@ -30,7 +31,12 @@ def _match(text: str) -> list[str]:
         if re.search(pattern, text, re.IGNORECASE) and tag not in found:
             found.append(tag)
     # drop a generic tag when a specific one of the same family is present
-    return [t for t in found if not (("." not in t) and any(o.startswith(t + ".") for o in found))][:4]
+    found = [t for t in found if not (("." not in t) and any(o.startswith(t + ".") for o in found))]
+    if "similar" in found:  # similarity is about "the same linear map in another basis": no linearity/kernel or plain coordinate exercises
+        found = [t for t in found if t != "linmap" and t != "basis" and not t.startswith("basis.")]
+    if any(t.startswith("eigen") for t in found):  # "independent eigenvectors" / "eigenbasis" are not topics on independence or bases
+        found = [t for t in found if t not in ("indep", "basis")]
+    return found[:4]
 
 
 def assign_tags(chapter_title: str, topic_title: str, blocks: list[dict[str, Any]]) -> list[str]:
@@ -113,10 +119,11 @@ def theory_content(db: sqlite3.Connection, topic: dict[str, Any], blocks: list[d
     return {"objectives": dbm.loads(topic["learning_objectives"], []), "sections": sections}
 
 
-def practice_questions(db: sqlite3.Connection, topics: list[dict[str, Any]], difficulty: str, count: int, seed: int) -> list[dict[str, Any]]:
+def practice_questions(db: sqlite3.Connection, topics: list[dict[str, Any]], difficulty: str, count: int, seed: int,
+                       avoid: set[str] | None = None) -> list[dict[str, Any]]:
     """Practice = generated, auto-checkable problems only (no proofs, no lecture recall/restate questions)."""
     rng = random.Random(seed)
-    seen: set[str] = set()
+    seen: set[str] = set(avoid or ())
     out: list[dict[str, Any]] = []
     rounds = 0
     while len(out) < count and rounds < count * 4 and topics:
@@ -136,19 +143,70 @@ def practice_questions(db: sqlite3.Connection, topics: list[dict[str, Any]], dif
     return out
 
 
-def reset_non_ai_practice_lessons(db: sqlite3.Connection) -> int:
-    """Empty 'Independent practice' lessons that still hold template/bank exercises so the AI writes them when opened.
+def reset_ai_practice_lessons(db: sqlite3.Connection) -> int:
+    """Remove AI-written exercises from 'Independent practice' lessons so they are rebuilt by the code generators on open.
 
     Only lessons the student has not completed are touched. Attempt history is kept (attempts only lose their exercise link).
     Idempotent: returns the number of exercises removed.
     """
     stale = dbm.q(db, """SELECT e.id FROM exercises e JOIN lessons l ON l.id = e.lesson_id
-                         WHERE l.lesson_type = 'practice' AND e.origin != 'ai'
+                         WHERE l.lesson_type = 'practice' AND e.origin = 'ai'
                            AND NOT EXISTS (SELECT 1 FROM lesson_progress lp WHERE lp.lesson_id = l.id)""")
     for row in stale:
         db.execute("DELETE FROM exercises WHERE id = ?", (row["id"],))
     db.commit()
     return len(stale)
+
+
+def retag_topics(db: sqlite3.Connection) -> int:
+    """Recompute topic skill tags with the current keyword rules (idempotent).
+
+    For chapters whose tags changed, the code-generated exercises of unfinished 'Independent practice' lessons are removed so they
+    are rebuilt from the new tags on open. Attempt history is kept. Returns the number of topics retagged.
+    """
+    changed_chapters: set[int] = set()
+    n = 0
+    for t in dbm.q(db, "SELECT t.*, c.title AS chapter_title FROM topics t JOIN chapters c ON c.id = t.chapter_id"):
+        tags = assign_tags(t["chapter_title"], t["title"], topic_blocks(db, t["id"]))
+        if tags != dbm.loads(t["skill_tags"], []):
+            db.execute("UPDATE topics SET skill_tags = ? WHERE id = ?", (dbm.dumps(tags), t["id"]))
+            changed_chapters.add(t["chapter_id"])
+            n += 1
+    for cid in changed_chapters:
+        db.execute("""DELETE FROM exercises WHERE lesson_id IN (
+                        SELECT l.id FROM lessons l WHERE l.chapter_id = ? AND l.lesson_type = 'practice'
+                          AND NOT EXISTS (SELECT 1 FROM lesson_progress lp WHERE lp.lesson_id = l.id))""", (cid,))
+    db.commit()
+    return n
+
+
+def _practice_set(db: sqlite3.Connection, lesson: dict[str, Any], seed: int, avoid: set[str] | None = None) -> list[dict[str, Any]]:
+    topics = ([dbm.one(db, "SELECT * FROM topics WHERE id = ?", (lesson["topic_id"],))] if lesson["topic_id"]
+              else dbm.q(db, "SELECT * FROM topics WHERE chapter_id = ? ORDER BY order_index", (lesson["chapter_id"],)))
+    return practice_questions(db, [t for t in topics if t], lesson["difficulty"], PRACTICE_SIZE, seed, avoid)
+
+
+def fill_practice_lesson(db: sqlite3.Connection, user_id: int, lesson: dict[str, Any]) -> int:
+    """Add code-generated (SymPy-verified) exercises to an empty 'Independent practice' lesson, at the lesson's difficulty."""
+    qs = _practice_set(db, lesson, lesson["id"] * 7919)
+    for i, q in enumerate(qs):
+        insert_exercise(db, user_id, q["topic_id"], q, lesson["id"], i)
+    return len(qs)
+
+
+def regenerate_practice_lesson(db: sqlite3.Connection, user_id: int, lesson: dict[str, Any]) -> int:
+    """Replace the exercises of a practice lesson by a fresh set that shares no exercise with the current one.
+
+    Attempt history is kept (attempts only lose their exercise link); lesson completion is not touched.
+    """
+    avoid = {q["fingerprint"] for q in lesson_exercises(db, lesson["id"])}
+    fresh = _practice_set(db, lesson, random.SystemRandom().randrange(1, 10 ** 9), avoid)
+    if not fresh:
+        raise unprocessable("No new exercises could be generated for this lesson.", "no_new_exercises")
+    db.execute("DELETE FROM exercises WHERE lesson_id = ?", (lesson["id"],))
+    for i, q in enumerate(fresh):
+        insert_exercise(db, user_id, q["topic_id"], q, lesson["id"], i)
+    return len(fresh)
 
 
 def build_chapter(db: sqlite3.Connection, user_id: int, chapter_id: int) -> dict[str, int]:
@@ -183,12 +241,12 @@ def build_chapter(db: sqlite3.Connection, user_id: int, chapter_id: int) -> dict
                 counts["exercises"] += 1
             counts["guided"] += 1
     for d in DIFFS if topics else ():
-        # Practice exercises are written by the AI from the chapter's lecture text the first time the lesson is opened.
         order += 1
-        _add_lesson(db, chapter_id, None, f"Independent practice: {d.capitalize()}",
-                    {"intro": f"{d.capitalize()} exercises across all topics of this chapter, written by AI from your lecture material. "
-                              "No hints on the first try is the best retrieval practice."},
-                    "practice", d, 5 + 3 * PRACTICE_SIZE, order)
+        lid = _add_lesson(db, chapter_id, None, f"Independent practice: {d.capitalize()}",
+                          {"intro": f"{d.capitalize()} exercises across all topics of this chapter. "
+                                    "No hints on the first try is the best retrieval practice."},
+                          "practice", d, 5 + 3 * PRACTICE_SIZE, order)
+        counts["exercises"] += fill_practice_lesson(db, user_id, dbm.one(db, "SELECT * FROM lessons WHERE id = ?", (lid,)))
         counts["practice"] += 1
     order += 1
     _add_lesson(db, chapter_id, None, "Chapter summary", summary_content(db, chapter, topics, all_tags), "summary", "beginner", 10, order)

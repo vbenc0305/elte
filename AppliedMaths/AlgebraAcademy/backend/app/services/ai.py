@@ -326,17 +326,6 @@ def generate_questions(db: sqlite3.Connection, provider: AIProvider, user_id: in
     return out
 
 
-def fill_practice_lesson(db: sqlite3.Connection, provider: AIProvider, user_id: int, lesson: dict[str, Any]) -> int:
-    """Write the exercises of an (empty) 'Independent practice' lesson with AI, grounded in the chapter's lecture passages."""
-    from .content_builder import PRACTICE_SIZE
-    topics = ([dbm.one(db, "SELECT * FROM topics WHERE id = ?", (lesson["topic_id"],))] if lesson["topic_id"]
-              else dbm.q(db, "SELECT * FROM topics WHERE chapter_id = ? ORDER BY order_index", (lesson["chapter_id"],)))
-    qs = generate_questions(db, provider, user_id, [t for t in topics if t], lesson["difficulty"], PRACTICE_SIZE)
-    for i, q in enumerate(qs):
-        insert_exercise(db, user_id, q["topic_id"], q, lesson["id"], i)
-    return len(qs)
-
-
 def generate_exercises(db: sqlite3.Connection, provider: AIProvider, user_id: int, topic_id: int, count: int = 3,
                        difficulty: str = "intermediate") -> list[dict[str, Any]]:
     topic = dbm.one(db, "SELECT t.* FROM topics t JOIN chapters c ON c.id = t.chapter_id JOIN subjects s ON s.id = c.subject_id "

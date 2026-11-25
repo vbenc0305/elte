@@ -234,7 +234,6 @@ export interface Lesson {
   content: LessonContent;
   exercises: QuestionView[];
   completed: boolean;
-  ai_notice?: string | null;
   position: number;
   total: number;
   prev_id: number | null;

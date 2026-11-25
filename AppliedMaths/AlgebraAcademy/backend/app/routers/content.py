@@ -8,13 +8,12 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from .. import db as dbm
-from ..deps import current_user, get_ai, get_db
-from ..errors import AppError, bad_request, conflict, not_found
-from ..services import ai
+from ..deps import current_user, get_db
+from ..errors import bad_request, conflict, not_found
 from ..services import assessments as zh
 from ..services import exercises as ex
 from ..services import gamification as gm
-from ..services import mastery, progress, tracks
+from ..services import content_builder, mastery, progress, tracks
 from ..services.exercise_store import lesson_exercises
 
 router = APIRouter(prefix="/api", tags=["learning"])
@@ -151,19 +150,13 @@ def _hydrate_sections(db: sqlite3.Connection, content: dict[str, Any]) -> None:
 
 
 @router.get("/lessons/{lesson_id}")
-def get_lesson(lesson_id: int, user: dict = Depends(current_user), db: sqlite3.Connection = Depends(get_db),
-               provider=Depends(get_ai)) -> dict[str, Any]:
+def get_lesson(lesson_id: int, user: dict = Depends(current_user), db: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
     lesson = progress.owned_lesson(db, user["id"], lesson_id)
     chapter = progress.owned_chapter(db, user["id"], lesson["chapter_id"])
     if chapter["status"] == "locked":
         raise conflict("This chapter is locked: pass the previous chapter's Mini ZH first.", "chapter_locked")
-    ai_notice = None
     if lesson["lesson_type"] == "practice" and not dbm.scalar(db, "SELECT COUNT(*) FROM exercises WHERE lesson_id = ?", (lesson_id,)):
-        # Independent practice is written by the AI from the lecture text the first time the lesson is opened.
-        try:
-            ai.fill_practice_lesson(db, provider, user["id"], lesson)
-        except AppError as exc:
-            ai_notice = exc.message
+        content_builder.fill_practice_lesson(db, user["id"], lesson)  # emptied lessons are rebuilt by the code generators on open
     content = dbm.loads(lesson["content"], {})
     _hydrate_sections(db, content)
     prog = progress.exercise_progress(db, user["id"], lesson_id)
@@ -179,10 +172,22 @@ def get_lesson(lesson_id: int, user: dict = Depends(current_user), db: sqlite3.C
     return {"id": lesson["id"], "chapter_id": lesson["chapter_id"], "chapter_title": chapter["title"], "topic_id": lesson["topic_id"],
             "title": lesson["title"], "lesson_type": lesson["lesson_type"], "difficulty": lesson["difficulty"],
             "estimated_duration": lesson["estimated_duration"], "content": content, "exercises": exercises,
-            "completed": lesson_id in done, "ai_notice": ai_notice, "position": pos + 1, "total": len(ids),
+            "completed": lesson_id in done, "position": pos + 1, "total": len(ids),
             "prev_id": ids[pos - 1] if pos > 0 else None, "next_id": ids[pos + 1] if pos + 1 < len(ids) else None,
             "completes_by": "reading" if lesson["lesson_type"] in ("theory", "summary") or (lesson["lesson_type"] == "remedial" and not exercises)
                             else "exercises"}
+
+
+@router.post("/lessons/{lesson_id}/regenerate")
+def regenerate_lesson(lesson_id: int, user: dict = Depends(current_user), db: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+    """Replace the exercises of an Independent practice lesson by a fresh, different set."""
+    lesson = progress.owned_lesson(db, user["id"], lesson_id)
+    if lesson["lesson_type"] != "practice":
+        raise bad_request("Only independent practice lessons can be regenerated.", "not_a_practice_lesson")
+    if dbm.scalar(db, "SELECT status FROM chapters WHERE id = ?", (lesson["chapter_id"],)) == "locked":
+        raise conflict("This chapter is locked.", "chapter_locked")
+    content_builder.regenerate_practice_lesson(db, user["id"], lesson)
+    return get_lesson(lesson_id, user, db)
 
 
 class CompleteIn(BaseModel):
@@ -246,11 +251,10 @@ class PracticeIn(BaseModel):
 
 
 @router.post("/practice/sets")
-def practice_set(body: PracticeIn, user: dict = Depends(current_user), db: sqlite3.Connection = Depends(get_db),
-                 provider=Depends(get_ai)) -> dict[str, Any]:
+def practice_set(body: PracticeIn, user: dict = Depends(current_user), db: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
     if body.mode == "chapter" and not body.chapter_id or body.mode == "topic" and not body.topic_id:
         raise bad_request("Choose a chapter or topic.")
-    return ex.build_practice_set(db, provider, user["id"], chapter_id=body.chapter_id if body.mode == "chapter" else None,
+    return ex.build_practice_set(db, user["id"], chapter_id=body.chapter_id if body.mode == "chapter" else None,
                                  topic_ids=[body.topic_id] if body.mode == "topic" and body.topic_id else None,
                                  weak=body.mode == "weak", difficulty=body.difficulty, count=body.count)
 

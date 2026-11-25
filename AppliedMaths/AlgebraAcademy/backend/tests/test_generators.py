@@ -60,7 +60,7 @@ def test_same_skill_gives_varied_questions():
 def test_every_topic_family_has_generators():
     for tag in ["det", "inverse", "rank", "indep", "span", "basis", "subspace", "linmap", "lincomb", "vspace",
                 "eigen.char_poly", "eigen.eigenvalues", "eigen.eigenvector", "eigen.multiplicity", "eigen.diagonalizable",
-                "basis.coordinates"]:
+                "basis.coordinates", "similar"]:
         assert gen.generators_for_tags([tag]), tag
         for diff in ("beginner", "intermediate", "advanced"):
             q = gen.generate_for_tags([tag], diff, seed=5)

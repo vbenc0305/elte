@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 
@@ -40,46 +40,63 @@ def _practice_lessons(c):
     return [l for l in c.get(f"/api/chapters/{chapter['id']}").json()["lessons"] if l["lesson_type"] == "practice"]
 
 
-def test_practice_needs_ai_and_never_uses_hard_coded_questions(offline_client):
+def test_practice_lessons_and_sets_are_generated_by_code_without_ai(offline_client):
     from .conftest import register
     c = offline_client
     register(c)
     c.post("/api/materials/samples", json={})
     lessons = _practice_lessons(c)
     assert len(lessons) == 3
-    lesson = c.get(f"/api/lessons/{lessons[0]['id']}").json()
-    assert lesson["exercises"] == [] and "no AI provider" in lesson["ai_notice"]
-    r = c.post("/api/practice/sets", json={"mode": "mixed", "difficulty": "beginner", "count": 3})
-    assert r.status_code == 503 and r.json()["error"]["code"] == "ai_not_configured"
-
-
-def test_practice_lessons_are_written_by_ai_at_the_lesson_difficulty(client, user):
-    client.post("/api/materials/samples", json={})
-    for lesson in _practice_lessons(client):
-        full = client.get(f"/api/lessons/{lesson['id']}").json()
-        assert full["ai_notice"] is None and len(full["exercises"]) == 6
-        assert all(e["origin"] == "ai" and e["difficulty"] == lesson["difficulty"] and e["source_reference"] for e in full["exercises"])
-        again = client.get(f"/api/lessons/{lesson['id']}").json()  # filled once, not regenerated on every visit
+    for lesson in lessons:
+        full = c.get(f"/api/lessons/{lesson['id']}").json()
+        assert len(full["exercises"]) == 6 and all(e["origin"] == "generated" for e in full["exercises"])
+        assert all(e["difficulty"] in ("beginner", "intermediate", "advanced") for e in full["exercises"])
+        again = c.get(f"/api/lessons/{lesson['id']}").json()  # built once, stable across visits
         assert [e["id"] for e in again["exercises"]] == [e["id"] for e in full["exercises"]]
-    r = client.post("/api/practice/sets", json={"mode": "mixed", "difficulty": "advanced", "count": 3})
-    assert r.status_code == 200 and all(e["origin"] == "ai" for e in r.json()["exercises"])
+    r = c.post("/api/practice/sets", json={"mode": "mixed", "difficulty": "advanced", "count": 3})
+    assert r.status_code == 200 and r.json()["exercises"] and all(e["origin"] == "generated" for e in r.json()["exercises"])
 
 
-def test_reset_removes_bank_exercises_from_unfinished_practice_lessons(client, settings, user):
-    from app import db as dbm
-    from app.services import content_builder
-    from app.services.questions import make_question
-    from app.services.exercise_store import insert_exercise
+def test_regenerate_replaces_practice_exercises_with_different_ones(client, user):
     client.post("/api/materials/samples", json={})
     lesson = _practice_lessons(client)[0]
+    before = client.get(f"/api/lessons/{lesson['id']}").json()
+    r = client.post(f"/api/lessons/{lesson['id']}/regenerate")
+    assert r.status_code == 200, r.text
+    after = r.json()
+    assert len(after["exercises"]) == len(before["exercises"]) and not {e["id"] for e in after["exercises"]} & {e["id"] for e in before["exercises"]}
+    assert not {e["prompt"] for e in after["exercises"]} & {e["prompt"] for e in before["exercises"]}
+    assert [e["id"] for e in client.get(f"/api/lessons/{lesson['id']}").json()["exercises"]] == [e["id"] for e in after["exercises"]]
+    guided = next(l for l in client.get(f"/api/chapters/{client.get('/api/path').json()['chapters'][0]['id']}").json()["lessons"]
+                  if l["lesson_type"] == "guided")
+    assert client.post(f"/api/lessons/{guided['id']}/regenerate").status_code == 400
+
+
+def test_regenerate_is_scoped_to_the_owner(client, user):
+    from .conftest import register
+    client.post("/api/materials/samples", json={})
+    lesson = _practice_lessons(client)[0]
+    client.post("/api/auth/logout")
+    register(client, "mallory")
+    assert client.post(f"/api/lessons/{lesson['id']}/regenerate").status_code == 404
+
+
+def test_reset_removes_ai_exercises_from_unfinished_practice_lessons(client, settings, user):
+    from app import db as dbm
+    from app.services import content_builder
+    from app.services.exercise_store import insert_exercise
+    from app.services.questions import make_question
+    client.post("/api/materials/samples", json={})
+    lesson = _practice_lessons(client)[0]
+    client.get(f"/api/lessons/{lesson['id']}")  # code-generated exercises are in place
     conn = dbm.connect(settings.database_path)
-    row = dbm.one(conn, "SELECT l.id, c.id AS cid, t.id AS tid FROM lessons l JOIN chapters c ON c.id = l.chapter_id "
-                        "JOIN topics t ON t.chapter_id = c.id WHERE l.id = ? LIMIT 1", (lesson["id"],))
-    q = make_question(type="true_false", prompt="Hard-coded.", answer={"value": True}, skill="concept.linmap", difficulty="beginner")
-    insert_exercise(conn, 1, row["tid"], q, row["id"], 0)
+    tid = dbm.scalar(conn, "SELECT t.id FROM lessons l JOIN topics t ON t.chapter_id = l.chapter_id WHERE l.id = ? LIMIT 1", (lesson["id"],))
+    q = make_question(type="true_false", prompt="AI-written.", answer={"value": True}, skill="ai.generated", origin="ai", difficulty="beginner")
+    insert_exercise(conn, 1, tid, q, lesson["id"], 99)
     conn.commit()
-    assert content_builder.reset_non_ai_practice_lessons(conn) == 1
-    assert content_builder.reset_non_ai_practice_lessons(conn) == 0
+    assert content_builder.reset_ai_practice_lessons(conn) == 1
+    assert content_builder.reset_ai_practice_lessons(conn) == 0
+    assert dbm.scalar(conn, "SELECT COUNT(*) FROM exercises WHERE lesson_id = ? AND origin = 'generated'", (lesson["id"],)) == 6
     conn.close()
 
 

@@ -14,21 +14,33 @@ import type { GameEvents, Lesson } from '../types';
 export function LessonPage() {
   const { id } = useParams();
   const lesson = useAsync((s) => api.get<Lesson>(`/lessons/${id}`, s), [id]);
+  const [version, setVersion] = useState(0); // bumped after "Regenerate exercises" so the lesson view starts from a clean state
   useDocumentTitle(lesson.data?.title ?? 'Lesson');
 
   return (
     <Loadable state={lesson} label="Loading the lesson">
-      {(l) => <LessonView key={l.id} lesson={l} onCompleted={() => lesson.setData({ ...l, completed: true })} />}
+      {(l) => (
+        <LessonView
+          key={`${l.id}-${version}`}
+          lesson={l}
+          onCompleted={() => lesson.setData({ ...l, completed: true })}
+          onRegenerated={(fresh) => {
+            lesson.setData(fresh);
+            setVersion((v) => v + 1);
+          }}
+        />
+      )}
     </Loadable>
   );
 }
 
-function LessonView({ lesson: l, onCompleted }: { lesson: Lesson; onCompleted: () => void }) {
+function LessonView({ lesson: l, onCompleted, onRegenerated }: { lesson: Lesson; onCompleted: () => void; onRegenerated: (fresh: Lesson) => void }) {
   const { announce, push } = useToasts();
   const nav = useNavigate();
   const [solved, setSolved] = useState<Set<number>>(() => new Set(l.exercises.filter((e) => e.progress?.solved).map((e) => e.id!)));
   const [completed, setCompleted] = useState(l.completed);
   const [busy, setBusy] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const opened = useRef(Date.now());
   const top = useRef<HTMLHeadingElement>(null);
 
@@ -56,6 +68,20 @@ function LessonView({ lesson: l, onCompleted }: { lesson: Lesson; onCompleted: (
       push({ kind: 'error', title: 'Could not complete the lesson', detail: errorMessage(e) });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const regenerate = async () => {
+    if (!window.confirm('Replace these exercises with a new set? Your attempts so far stay in your statistics.')) return;
+    setRegenerating(true);
+    try {
+      const fresh = await api.post<Lesson>(`/lessons/${l.id}/regenerate`);
+      onRegenerated(fresh);
+      push({ kind: 'info', title: 'New exercises generated' });
+    } catch (e) {
+      push({ kind: 'error', title: 'Could not regenerate the exercises', detail: errorMessage(e) });
+    } finally {
+      setRegenerating(false);
     }
   };
 
@@ -99,18 +125,19 @@ function LessonView({ lesson: l, onCompleted }: { lesson: Lesson; onCompleted: (
         </div>
       )}
 
-      {total === 0 && l.ai_notice && (
-        <Notice tone="warn" title="AI exercises are not available">
-          {l.ai_notice} Reload this page once the problem is fixed.
-        </Notice>
-      )}
-
       {total > 0 && (
         <section className="exercises" aria-labelledby="ex-h">
           <div className="exercises-head">
             <h2 id="ex-h">{l.lesson_type === 'remedial' ? 'Targeted practice' : 'Exercises'}</h2>
-            <span className="muted">
-              {solvedCount} of {total} solved
+            <span className="row">
+              <span className="muted">
+                {solvedCount} of {total} solved
+              </span>
+              {l.lesson_type === 'practice' && (
+                <button className="btn btn-secondary" onClick={() => void regenerate()} disabled={regenerating}>
+                  {regenerating ? 'Generating…' : 'Regenerate exercises'}
+                </button>
+              )}
             </span>
           </div>
           <ProgressBar value={solvedCount / total} label="Exercises solved" tone="good" height={6} />

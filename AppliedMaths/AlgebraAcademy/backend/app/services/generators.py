@@ -814,6 +814,86 @@ def eigen_diagonal_form(rng, difficulty):
                                        "Compute $AP$ first: its $j$-th column is $\\lambda_j p_j$."],
         explanation=f"$AP=P D$ with $D={mtex(D)}$.")
 
+# =================================================================================================
+# Similarity of matrices
+# =================================================================================================
+
+@register("similar.invariant_value", ["similar"], ("beginner",))
+def similar_invariant_value(rng, difficulty):
+    A = rand_matrix(rng, 2, 2, -4, 5)
+    what = rng.choice(["det", "trace", "rank"])
+    val = {"det": A.det(), "trace": A.trace(), "rank": A.rank()}[what]
+    tex_what = {"det": "\\det B", "trace": "\\operatorname{tr}B", "rank": "\\operatorname{rank}B"}[what]
+    return num_question(
+        f"The matrix $B$ is similar to $A={mtex(A)}$ (you are not given the matrix $S$ with $B=S^{{-1}}AS$). Find ${tex_what}$.",
+        val, skill="similar.invariant_value", difficulty=difficulty, category="conceptual",
+        hints=["Determinant, rank and trace are invariants of similarity: similar matrices have the same values.", "So compute the quantity for $A$."],
+        explanation=f"Similar matrices have equal determinant, rank and trace, so ${tex_what}$ equals the same quantity of $A$, namely ${val}$.")
+
+
+@register("similar.eigenvalues", ["similar", "eigen.eigenvalues"], ("beginner",))
+def similar_eigenvalues(rng, difficulty):
+    eigs = distinct(rng, 2)
+    A, _ = with_eigs(rng, eigs)
+    return list_question(
+        f"The matrix $B$ is similar to $A={mtex(A)}$. Find all eigenvalues of $B$. Separate them by commas.", eigs,
+        skill="similar.eigenvalues", difficulty=difficulty,
+        hints=["Similar matrices have the same characteristic polynomial, hence the same eigenvalues.", "Find the eigenvalues of $A$."],
+        explanation=f"$B$ and $A$ have the same characteristic polynomial $\\lambda^2-({A.trace()})\\lambda+({A.det()})$, whose roots are ${eigs[0]}$ and ${eigs[1]}$.")
+
+
+@register("similar.conjugate", ["similar", "basis.coordinates"], ("intermediate",))
+def similar_conjugate(rng, difficulty):
+    for _ in range(100):
+        A = rand_matrix(rng, 2, 2, -3, 4)
+        S = _basis_matrix(rng, 2)
+        B = S.inv() * A * S
+        if small(B, 15) and B != A:
+            break
+    return mat_question(
+        f"Let $A={mtex(A)}$ and $S={mtex(S)}$. Compute the similar matrix $B=S^{{-1}}AS$.", B,
+        skill="similar.conjugate", difficulty=difficulty,
+        hints=[f"First compute $S^{{-1}}={mtex(S.inv())}$.", "Multiply in the order $S^{-1}\\cdot A\\cdot S$; the order matters."],
+        explanation=f"$S^{{-1}}={mtex(S.inv())}$, $AS={mtex(A * S)}$ and $S^{{-1}}AS={mtex(B)}$.")
+
+
+@register("similar.tf", ["similar"], ("intermediate",), "conceptual")
+def similar_tf(rng, difficulty):
+    eigs = distinct(rng, 2, -3, 4)
+    A, _ = with_eigs(rng, eigs)
+    same = rng.random() < 0.5
+    for _ in range(50):
+        eigs2 = eigs if same else distinct(rng, 2, -3, 4)
+        if same or set(eigs2) != set(eigs):
+            B, _ = with_eigs(rng, eigs2)
+            if B != A:
+                break
+    if same:
+        why = (f"Both matrices have the distinct eigenvalues ${eigs[0]}$ and ${eigs[1]}$, so each is similar to $\\operatorname{{diag}}({eigs[0]},{eigs[1]})$; "
+               "similarity is an equivalence relation, hence $A\\sim B$.")
+    else:
+        why = (f"$\\operatorname{{tr}}A={A.trace()}$, $\\det A={A.det()}$ but $\\operatorname{{tr}}B={B.trace()}$, $\\det B={B.det()}$. "
+               "Similar matrices have equal trace and determinant, so $A\\not\\sim B$.")
+    return tf_question(f"The matrices $A={mtex(A)}$ and $B={mtex(B)}$ are similar.", same, skill="similar.tf", difficulty=difficulty,
+                       hints=["Compare invariants: trace, determinant, eigenvalues.", "If two $2\\times2$ matrices have the same distinct eigenvalues, both are similar to the same diagonal matrix."],
+                       explanation=why)
+
+
+@register("similar.power", ["similar", "eigen.diagonalizable"], ("advanced",))
+def similar_power(rng, difficulty):
+    l1, l2 = distinct(rng, 2, -2, 3)
+    D = sp.diag(l1, l2)
+    S = _basis_matrix(rng, 2)
+    A = S * D * S.inv()
+    k = rng.choice([3, 4])
+    return mat_question(
+        f"$D=S^{{-1}}AS$ with $D={mtex(D)}$ and $S={mtex(S)}$. Compute $A^{k}$.", A ** k,
+        skill="similar.power", difficulty=difficulty,
+        hints=["From $D=S^{-1}AS$ we get $A=SDS^{-1}$ and so $A^k=SD^kS^{-1}$.", "$D^k$ is the diagonal matrix of the $k$-th powers of the diagonal entries."],
+        explanation=f"$A^{k}=SD^{k}S^{{-1}}={mtex(S)}{mtex(D ** k)}{mtex(S.inv())}={mtex(A ** k)}$.")
+
+
+
 
 # =================================================================================================
 # Vector space axioms (curated, verified bank) and conceptual statements
