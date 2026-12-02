@@ -216,6 +216,54 @@ def cmd_create_subset(a) -> None:
         print(f"Wrote caption manifest ({len(manifest)} persons) -> {a.manifest_out}")
 
 
+def cmd_train(a) -> None:
+    import torch
+    from torch.utils.data import DataLoader
+
+    from ctxemo.models import (
+        CrossAttentionFusionModel,
+        FaceOnlyModel,
+        FeatureDataset,
+        GatedFusionModel,
+        LateFusionModel,
+        train_model,
+    )
+
+    print(f"Loading features from {a.features}...")
+    train_ds = FeatureDataset(a.features, split="train")
+    val_ds = FeatureDataset(a.features, split="val")
+    print(f"Train samples: {len(train_ds)}, Val samples: {len(val_ds)}")
+
+    train_loader = DataLoader(train_ds, batch_size=a.batch_size, shuffle=True)
+    val_loader = DataLoader(val_ds, batch_size=a.batch_size, shuffle=False)
+
+    if a.model == "face_only":
+        model = FaceOnlyModel(face_dim=768, hidden_dim=a.hidden_dim)
+    elif a.model == "late_fusion":
+        model = LateFusionModel(face_dim=768, text_dim=768, scene_dim=512, shared_dim=a.hidden_dim)
+    elif a.model == "cross_attn":
+        model = CrossAttentionFusionModel(face_dim=768, text_dim=768, scene_dim=512, shared_dim=a.hidden_dim, n_heads=4)
+    elif a.model == "gated":
+        model = GatedFusionModel(face_dim=768, text_dim=768, scene_dim=512, shared_dim=a.hidden_dim)
+    else:
+        raise ValueError(f"Unknown model variant: {a.model}")
+
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    print(f"Training {a.model} for {a.epochs} epochs on {dev}...")
+    _, res = train_model(
+        model,
+        train_loader,
+        val_loader,
+        epochs=a.epochs,
+        lr=a.lr,
+        device=dev,
+        save_path=a.out,
+    )
+    print(f"Training complete! Best Val mAP: {res['best_val_map']:.4f}, Val CCC: {res['best_metrics']['vad_ccc']:.4f}")
+    if a.out:
+        print(f"Saved best checkpoint -> {a.out}")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="ctxemo", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -333,6 +381,16 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--out", default=str(paths.cache_root() / "emotic_subset_4k.parquet"))
     s.add_argument("--manifest-out", help="optional output path for caption manifest CSV")
     s.set_defaults(func=cmd_create_subset)
+
+    s = sub.add_parser("train")
+    s.add_argument("--features", default=str(paths.cache_root() / "features_4k.npz"))
+    s.add_argument("--model", choices=["face_only", "late_fusion", "cross_attn", "gated"], default="cross_attn")
+    s.add_argument("--epochs", type=int, default=15)
+    s.add_argument("--batch-size", type=int, default=32)
+    s.add_argument("--lr", type=float, default=1e-3)
+    s.add_argument("--hidden-dim", type=int, default=256)
+    s.add_argument("--out", default="artifacts/best_model.pt")
+    s.set_defaults(func=cmd_train)
 
     args = p.parse_args(argv)
     args.func(args)

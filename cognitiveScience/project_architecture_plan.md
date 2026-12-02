@@ -218,27 +218,19 @@ Note: all dataset facts above are from memory; verify sizes, splits and licences
 ## 5. Experimental design
 
 ### 5.1 Baselines and model variants
-| ID | Model | Purpose |
-|----|-------|---------|
-| M0 | Majority class / priors | Sanity floor |
-| M1 | **Face-only** (with body-crop fallback reported separately) | Main baseline: "looking at a face alone" |
-| M2 | Body-crop only; Scene-only; Text/caption-only (context-only variants) | How much each signal carries alone; shortcut detection |
-| M3 | Face + each single channel | Per-channel contribution |
-| M4 | Face + all channels, concatenation | Naive multimodal baseline |
-| M5 | Face + all channels, cross-attention + gating | Proposed fusion |
-| M6 | M5 + appraisal bottleneck | Cognitively structured model (RQ3) |
-| M7 | M6 + uncertainty/abstention | Full model (RQ4) |
-| Ref | Published EMOTIC baseline (body + scene two-stream) and MELD baselines | Sanity reference, re-implemented or quoted |
+| ID | Model | Fusion Mechanism | Purpose |
+|----|-------|------------------|---------|
+| **M1** | **Face-Only Baseline** | Direct Linear Projection | Control baseline: emotion prediction solely from facial expression (ViT Face Expression) |
+| **M3** | **Late / Concat Fusion** | Feature Concatenation + MLP | Naive multimodal baseline: combines Face + Situation Text + Scene |
+| **M4** | **Cross-Attention Fusion** | Face-Queried Multi-Head Cross-Attention | Primary cognitive architecture: face queries situation text and visual scene tokens |
+| **M5** | **Gated Multimodal Fusion** | Dynamic Softmax Channel Gating | Interpretability: learns per-sample modality weights ($w_{\text{face}}, w_{\text{text}}, w_{\text{scene}}$) |
 
 ### 5.2 Key experiments
-1. **Channel ablation** – add one channel at a time / remove one at a time; report ΔmAP / ΔF1 (RQ2).
-2. **Ambiguity stratification** – split by face ambiguity (face-only entropy, annotator disagreement, face presence/size) and report gains per stratum (H1).
-3. **Counterfactual context swap** – same target, swapped scene/caption (automatic swaps + author-written probe set). Measure *direction* (do predictions move toward plausible categories/VAD?), *magnitude*, and *selectivity* (does swapping irrelevant context leave predictions stable?) (RQ5).
-4. **Conflict and abstention** – cases where face-only and context-only predictions disagree; check confidence drops and risk–coverage improves (H3, H4).
-5. **Bottleneck study** – M5 vs. M6 vs. VAD-only bottleneck; also inspect whether bottleneck units correlate with VAD and VLM appraisal tags (RQ3).
-6. **Robustness** – blurred/occluded face, missing transcript/audio/caption, resolution drops, using modality dropout at test time.
-7. **Cross-dataset generalisation** – coarse-taxonomy transfer EMOTIC ↔ MELD, and an out-of-domain test on IEMOCAP (optional).
-8. **Shortcut analysis** – context-only model performance, attribution maps, and performance on a "context-misleading" subset (e.g. negative emotion in a festive scene).
+1. **Multimodal Gain (RQ1 / H1)** – Compare M1 vs. M3 vs. M4 on overall mAP and specifically on ambiguous / degraded faces (F2 and F3 detectability tiers).
+2. **Counterfactual Context Swaps (RQ5 / H3)** – Fix the target face, swap situation captions (*"won award"* vs *"lost job"*), and measure directional consistency ($DC_V$) and Context-Reliance Index ($CRI$).
+3. **Channel Interpretability (RQ2)** – Analyze M5 gating distributions to measure when the network relies on face vs. situation text.
+4. **Calibration (RQ4)** – 15-bin equal-mass ECE before and after Platt scaling across all models.
+5. **Selective Prediction & Abstention** – Measure Risk-Coverage curves and AURC when discarding high-entropy predictions.
 
 ### 5.3 Metrics
 - **EMOTIC**: mean average precision (mAP) over 26 categories, per-category AP, VAD MAE and CCC; top-k F1 where useful.

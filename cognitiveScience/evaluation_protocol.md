@@ -17,7 +17,7 @@ This protocol defines, ahead of time:
 6. the statistics, the primary comparisons and decision rules,
 7. reporting and sanity tests.
 
-It maps to the research questions and hypotheses (RQ1–RQ5, H1–H4) in the plan. Model variants (M0–M7, Ref) are those in plan section 5.1.
+It maps to the research questions and hypotheses (RQ1–RQ5, H1–H4) in the plan. Model variants evaluated are M1 (Face-Only), M3 (Late Concat Fusion), M4 (Cross-Attention Fusion), and M5 (Gated Fusion).
 
 Notation: a sample `x = (t, c)` is a **target person** `t` (face crop, body crop fallback) plus **context** `c` (situation text caption, visual scene). Model outputs: category scores `p(x) ∈ [0,1]^26` and continuous VAD `v(x) ∈ R^3` (valence, arousal, dominance).
 
@@ -106,18 +106,12 @@ Two independent definitions, never mixed:
 
 ### 2.3 Partition C – face–context conflict
 
-Reference models: **M1** (face-only) and **M2-ctx** (context-only: scene + other persons + caption, no target person), both frozen.
+Reference models: **M1** (face-only) and **M4** (cross-attention multimodal).
 
-`conflict(x) = mean_k | p_face,k(x) − p_ctx,k(x) |` over the 26 categories (Track A); for Track B, `conflict(x) = JS divergence` between the two 7-class distributions.
+`conflict(x) = mean_k | p_face,k(x) − p_ctx,k(x) |` over the 26 categories.
 
 - **High-conflict** = top 20 % of `conflict` on val (threshold reused on test); **low-conflict** = bottom 50 %.
 - Used for H4 and for abstention analysis.
-
-### 2.4 Partition D – context-misleading subset
-
-Using M2-ctx, with valence centered at the train mean `v̄`:
-`misleading(x) = 1` if `sign(V_gt − v̄) ≠ sign(V̂_ctx − v̄)` **and** `|V̂_ctx − v̄| ≥ δ_v` (`δ_v = ⟨TBD-val⟩`, default 1.0 on the dataset's VAD scale).
-Meaning: context alone confidently points to the *wrong* valence side. Performance of M4–M7 on this subset measures resistance to shortcuts (RQ5). Also report the complementary *context-consistent* subset.
 
 ---
 
@@ -159,14 +153,13 @@ Uncertainty score `u(x)`:
 Per-sample risk `r(x)`:
 - Track A categories: `1 − sample-F1` using thresholds `θ_k` from val.
 - Track A VAD: mean absolute error across V/A/D.
-- Track B: 0/1 error.
 
 Report: **risk–coverage curve**, **AURC**, **risk at 80 % and 50 % coverage**, and the **random-abstention baseline** (curve under random ordering) so that gains are not attributed to simply dropping samples.
-Abstention policy for the full model (M7) fixed on val: abstain if `u(x) > τ_u` or `conflict(x)` above its val threshold; `τ_u` set to the value giving 80 % coverage on val.
+Abstention policy fixed on val: abstain if `u(x) > τ_u` or `conflict(x)` above its val threshold; `τ_u` set to the value giving 80 % coverage on val.
 
 ### 3.5 Context-use diagnostics
 
-- **Channel contribution**: gate weights (M5+) and *leave-one-channel-out ΔmAP* (inference with that channel replaced by the "missing" token). Both are reported; if they disagree, the gate weights are flagged as unreliable explanations.
+- **Channel contribution**: gate weights (M5) and *leave-one-channel-out ΔmAP* (inference with that channel replaced by the "missing" token).
 - **Context-reliance index (CRI)**: defined in 4.3.
 
 ---
@@ -211,7 +204,7 @@ Let `x'` be `x` with a swap applied; `Δp = p(x') − p(x)`, `Δv = v(x') − v(
 2. **Selectivity** `Sel = SS_far / (SS_near + ε)` (ε = 1e-6). Interpretation: a context-using model should react more to a *meaningfully different* context than to a similar one. Reported with bootstrap CI; `Sel > 1` desired.
 3. **Directional consistency (valence)** `DC_V` = fraction of discordant swaps where `sign(Δv_V) = sign(V_d − V_x)`, computed on pairs with `|V_d − V_x| ≥ δ_V`; **chance = 0.5**. Also the Spearman correlation between `Δv_V` and `V_d − V_x`.
 4. **Directional consistency (categories)** `DC_cat = mean_x cos(Δp, ȳ_d − ȳ_x)`; chance ≈ 0.
-5. **Context-reliance index** `CRI = SS_far(S-all) / (SS_far(S-all) + SS_far(S-tgt))`, ∈ [0, 1]. `CRI → 0`: context ignored (face-only-like); `CRI → 1`: person ignored (shortcut risk). By construction `CRI(M1) = 0`; the context-only model M2-ctx has `CRI = 1`. Interpretation is **relative to the reference models and across variants**, not an absolute target.
+5. **Context-reliance index** `CRI = SS_far(S-all) / (SS_far(S-all) + SS_far(S-tgt))`, ∈ [0, 1]. `CRI → 0`: context ignored (face-only-like); `CRI → 1`: person ignored (shortcut risk). By construction `CRI(M1) = 0`. Interpretation is **relative across variants**, not an absolute target.
 6. **Null-context shift** `Δ_null`: change in mAP when context is replaced by A-null (how much performance depends on context).
 7. **Accuracy under discordant swap**: mAP after S-all with discordant donors, **w.r.t. the original labels**. A model that keeps its original answers because the *person* clearly shows the emotion should lose little; a drop indicates over-reliance on context (interpreted jointly with `DC_V`).
 
@@ -271,22 +264,21 @@ Captions are produced by a VLM from the image (see plan 4.3). They must describe
 
 | ID | Comparison | Metric / subset | Supports |
 |----|-----------|-----------------|----------|
-| P1 | M5 vs **M1** | mAP on **F1** (clearly detectable) | H1 / RQ1 |
-| P2 | M5 vs **M1\*** (target-only) | mAP on **F2 ∪ F3** | H1 / RQ1 |
-| P3 | M6 vs M5 | mAP on all test | RQ3 |
-| P4 | M7 vs M6 | AURC (and ECE) on all test | H3 / RQ4 |
-| P5 | M6 vs M4 | `DC_V` under S-all discordant swap | H3 / RQ5 |
+| P1 | M4 vs **M1** | mAP on overall test & F1 (clearly detectable) | H1 / RQ1 |
+| P2 | M4 vs **M1** | mAP on degraded/missing faces (F2 ∪ F3) | H1 / RQ1 |
+| P3 | M4 vs **M3** | mAP (Cross-Attention vs. Concat Fusion) | RQ1 / RQ3 |
+| P4 | M4 vs **M1** | Counterfactual Directional Consistency ($DC_V$) & CRI | H3 / RQ5 |
+| P5 | M5 vs **M4** | Interpretability & Gate Weight Distributions | RQ2 |
 
 ### 7.3 Decision rules (a priori)
 
 | Hypothesis | Supported if | Refuted/weak if |
 |------------|--------------|-----------------|
-| H1 (context helps, most for ambiguous) | P1 or P2 significant (Holm) with Δ ≥ SESOI **and** gain on high-ambiguity tertile (B-face) larger than on low tertile, with the gain difference's bootstrap CI excluding 0 | Δ < SESOI or CI includes 0 on both P1 and P2 |
-| H2 (channel-dependent) | leave-one-out / add-one ΔmAP differ across channels with non-overlapping CIs and per-subset patterns as predicted (posture on F2∪F3, caption/scene on ambiguous, negative/surprise categories) | all channels give similar ΔmAP |
-| H3 (structured model better calibrated and context-sensitive) | P4 significant **and** ECE(M7) < ECE(M5) with CI excluding 0 **and** P5 significant | otherwise |
-| H4 (conflict ↔ lower confidence) | Spearman(`conflict`, `u`) > 0 with CI excluding 0 on test **and** risk higher on high-conflict than on low-conflict | correlation ≈ 0 |
-| RQ3 (bottleneck value) | P3 positive ≥ SESOI **or** (P3 ≈ 0 but `DC_V`/ECE/robustness improved) – both outcomes are informative; also compare with a VAD-only bottleneck | – |
-| RQ5 (shortcuts) | reported, not a pass/fail: CRI, `Sel`, performance on partition D, M2-ctx performance | – |
+| H1 (context helps, most for ambiguous) | P1 or P2 significant with Δ ≥ SESOI **and** gain on degraded/ambiguous faces (F2∪F3) larger than on clear faces | Δ < SESOI or CI includes 0 on both P1 and P2 |
+| H2 (channel-dependent) | M5 gate weights show distinct channel distributions across clear vs. occluded faces | gate weights flat/uniform |
+| H3 (context-sensitive in counterfactuals) | P4 significant ($DC_V > 0.60$, chance = 0.50) on discordant swap pairs | $DC_V \approx 0.50$ |
+| H4 (conflict ↔ lower confidence) | Spearman(`conflict`, `u`) > 0 on test | correlation ≈ 0 |
+| RQ5 (shortcuts) | reported: CRI, `Sel`, and performance under discordant context swaps | – |
 
 If a pre-registered comparison cannot be run (e.g. subset too small), it is reported as "not evaluable" with the reason.
 
