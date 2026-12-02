@@ -78,17 +78,18 @@ def _sample(n=3):
     })
 
 
-def test_run_captioning_writes_both_variants_and_resumes(tmp_path):
+def test_run_captioning_writes_target_variant_and_resumes(tmp_path):
     out = tmp_path / "c.jsonl"
     cap = FakeCaptioner()
     load = lambda folder, name: np.zeros((20, 30, 3), np.uint8)
-    assert run_captioning(_sample(), load, cap, out, "fake", "h", log_every=0) == 6
-    assert [p for _, p in cap.calls[:2]] == [PROMPTS["target"], PROMPTS["person_blind"]]
-    assert (cap.calls[0][0][5, 5] == (255, 0, 0)).all() and (cap.calls[1][0][10, 10] == 127).all()
+    # Default is single target-situation description
+    assert run_captioning(_sample(3), load, cap, out, "fake", "h", log_every=0) == 3
+    assert cap.calls[0][1] == PROMPTS["target"]
+    assert (cap.calls[0][0][5, 5] == (255, 0, 0)).all()
     # a restart (e.g. after a Colab disconnect) with one more image only does the missing work
-    assert run_captioning(_sample(4), load, cap, out, "fake", "h", log_every=0) == 2
+    assert run_captioning(_sample(4), load, cap, out, "fake", "h", log_every=0) == 1
     recs = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
-    assert len(recs) == 8 and {r["variant"] for r in recs} == {"target", "person_blind"}
+    assert len(recs) == 4 and {r["variant"] for r in recs} == {"target"}
 
 
 def test_select_pilot_sample_is_reproducible_one_per_image():

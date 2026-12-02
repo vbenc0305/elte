@@ -22,20 +22,21 @@ from ctxemo import paths  # noqa: E402
 from ctxemo.data.dataset import ImageResolver  # noqa: E402
 from ctxemo.io_table import read_table  # noqa: E402
 
-README = """# Caption pilot on Colab
+README = """# Multimodal VLM Captioning on Google Colab
 
-1. Runtime > Change runtime type > GPU (T4 is enough). Upload this zip to the session (or Drive) and unzip it.
+1. Runtime > Change runtime type > GPU (T4 is enough). Upload this zip to the session (or Google Drive) and unzip it.
 2. Install:
        %cd colab_pilot
        !pip install -q -e .[ml]
-3. Smoke test (3 images, both variants):
+3. Smoke test (3 images):
        !python -m ctxemo caption-run --sample cache/captions/pilot_val_100.csv --images-root data/emotic --limit 3 --out out/smoke.jsonl
-   Read out/smoke.jsonl. If the wrapper in ctxemo/captioning/vlm.py fails, send the traceback back.
-4. Full pilot (100 images x 2 variants). Point --out at Drive so a disconnect loses nothing; re-running resumes:
-       !python -m ctxemo caption-run --sample cache/captions/pilot_val_100.csv --images-root data/emotic --out /content/drive/MyDrive/pilot_qwen2vl2b.jsonl
-5. Download the .jsonl. Locally:
-       python -m ctxemo caption-report --captions pilot_qwen2vl2b.jsonl --audit-out cache/captions/audit_pilot.csv
-6. Another VLM: add --model <hf id> (the wrapper is written for Qwen2-VL models) and use a different --out.
+   Read out/smoke.jsonl to verify the target-situation description.
+4. Full Caption Generation:
+   Point --out at Google Drive so a disconnect loses nothing; re-running resumes from the exact last sample:
+       !python -m ctxemo caption-run --sample cache/captions/pilot_val_100.csv --images-root data/emotic --out /content/drive/MyDrive/captions_qwen2vl2b.jsonl
+5. Post-processing (Locally):
+   Download the .jsonl to your local machine and audit/filter:
+       python -m ctxemo caption-report --captions captions_qwen2vl2b.jsonl --audit-out cache/captions/audit_pilot.csv
 """
 
 

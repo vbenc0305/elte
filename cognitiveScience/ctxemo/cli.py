@@ -199,6 +199,23 @@ def cmd_probe_agreement(a) -> None:
     print(writer_agreement(read_table(a.sheet), read_pairs(a.pairs)))
 
 
+def cmd_create_subset(a) -> None:
+    from ctxemo.data.subset_split import sample_representative_subset
+
+    df = read_annotations(a.annotations)
+    ratios = tuple(a.ratios)
+    subset_df = sample_representative_subset(df, target_samples=a.n, ratios=ratios, seed=a.seed)
+    write_table(subset_df, a.out)
+
+    counts = subset_df["split"].value_counts().to_dict()
+    print(f"Created subset of {len(subset_df)} samples ({counts}) -> {a.out}")
+
+    if a.manifest_out:
+        manifest = subset_df[["sample_id", "image_id", "folder", "filename", "img_h", "img_w", "x1", "y1", "x2", "y2"]]
+        write_table(manifest, a.manifest_out)
+        print(f"Wrote caption manifest ({len(manifest)} persons) -> {a.manifest_out}")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="ctxemo", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -283,7 +300,7 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--sample", default=str(paths.cache_root() / "captions" / "pilot_val_100.csv"))
     s.add_argument("--images-root", default=str(paths.emotic_root()))
     s.add_argument("--model", default="Qwen/Qwen2-VL-2B-Instruct")
-    s.add_argument("--variants", nargs="+", default=["target", "person_blind"], choices=["target", "person_blind"])
+    s.add_argument("--variants", nargs="+", default=["target"], choices=["target", "person_blind"])
     s.add_argument("--limit", type=int)
     s.add_argument("--out")
     s.set_defaults(func=cmd_caption_run)
@@ -307,6 +324,15 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--sheet", required=True, help="second_writer_sheet.csv with the second_writer column filled in")
     s.add_argument("--pairs", default=str(paths.REPO_ROOT / "probes" / "pairs_main.tsv"))
     s.set_defaults(func=cmd_probe_agreement)
+
+    s = sub.add_parser("create-subset")
+    s.add_argument("--annotations", default=str(_default_ann()))
+    s.add_argument("--n", type=int, default=4000, help="target number of samples")
+    s.add_argument("--ratios", type=float, nargs=3, default=[0.70, 0.15, 0.15], help="train val test ratios")
+    s.add_argument("--seed", type=int, default=42)
+    s.add_argument("--out", default=str(paths.cache_root() / "emotic_subset_4k.parquet"))
+    s.add_argument("--manifest-out", help="optional output path for caption manifest CSV")
+    s.set_defaults(func=cmd_create_subset)
 
     args = p.parse_args(argv)
     args.func(args)

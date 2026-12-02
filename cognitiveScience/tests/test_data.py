@@ -14,9 +14,10 @@ from ctxemo.data.annotations import (
     validate_annotations,
     write_annotations,
 )
-from ctxemo.data.categories import EMOTIC_CATEGORIES, decode_categories, encode_categories, normalize_category
+from ctxemo.data.categories import CATEGORIES, EMOTIC_CATEGORIES, decode_categories, encode_categories, normalize_category
 from ctxemo.data.crops import clip_bbox, crop_with_padding, expand_bbox, target_mask
 from ctxemo.data.dataset import EmoticDataset, ImageResolver
+from ctxemo.data.subset_split import sample_representative_subset
 
 
 # ------------------------------------------------------------------ categories
@@ -193,3 +194,29 @@ def test_resolver_finds_images_in_other_layouts(tmp_path):
     assert r.resolve("mscoco/images", "z.jpg").name == "z.jpg"
     with pytest.raises(FileNotFoundError):
         r.resolve("mscoco/images", "missing.jpg")
+
+
+def test_sample_representative_subset(synthetic):
+    df, _ = synthetic
+    # Expand df to 20 samples across multiple images
+    rows = []
+    for i in range(20):
+        row = df.iloc[i % len(df)].copy()
+        row["sample_id"] = f"split_{i}/img_{i//2}.jpg#{i%2}"
+        row["image_id"] = f"folder/img_{i//2}.jpg"
+        row["filename"] = f"img_{i//2}.jpg"
+        row["categories"] = [CATEGORIES[i % len(CATEGORIES)]]
+        rows.append(row)
+    full_df = pd.DataFrame(rows)
+
+    subset = sample_representative_subset(full_df, target_samples=10, ratios=(0.7, 0.15, 0.15), seed=0)
+    assert len(subset) >= 10
+    assert set(subset["split"].unique()).issubset({"train", "val", "test"})
+
+    # Check image disjointness: no image in multiple splits
+    train_imgs = set(subset[subset["split"] == "train"]["image_id"])
+    val_imgs = set(subset[subset["split"] == "val"]["image_id"])
+    test_imgs = set(subset[subset["split"] == "test"]["image_id"])
+    assert len(train_imgs.intersection(val_imgs)) == 0
+    assert len(train_imgs.intersection(test_imgs)) == 0
+    assert len(val_imgs.intersection(test_imgs)) == 0

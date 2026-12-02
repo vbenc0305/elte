@@ -37,6 +37,8 @@ EMOTIC_CATEGORIES: tuple[str, ...] = (
 )
 NUM_CATEGORIES = len(EMOTIC_CATEGORIES)
 CATEGORY_TO_INDEX = {name: i for i, name in enumerate(EMOTIC_CATEGORIES)}
+CATEGORIES = EMOTIC_CATEGORIES
+CATEGORY_TO_ID = CATEGORY_TO_INDEX
 
 
 def _key(name: str) -> str:
@@ -63,6 +65,9 @@ def encode_categories(names: Iterable[str]) -> np.ndarray:
     for name in names:
         vec[CATEGORY_TO_INDEX[normalize_category(name)]] = 1.0
     return vec
+
+
+multi_hot_encode = encode_categories
 
 
 def decode_categories(vec: np.ndarray, threshold: float = 0.5) -> list[str]:

@@ -46,7 +46,7 @@ def run_captioning(
     out_path: str | Path,
     model_id: str,
     setup_hash: str,
-    variants: tuple[str, ...] = ("target", "person_blind"),
+    variants: tuple[str, ...] = ("target",),
     log_every: int = 10,
 ) -> int:
     """Append one JSON line per (sample, variant) to `out_path`; pairs already in the file are skipped.

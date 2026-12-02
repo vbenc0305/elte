@@ -1,8 +1,8 @@
 # Contextual Emotion Recognition – Project & Architecture Plan
 
 > Semester project · **Machine learning informed by cognitive science** · follows up on [`contextual_theory_of_mind_intro.pptx`](contextual_theory_of_mind_intro.pptx)
-> Status: **planning only** – no code is written yet.
-> Version 2 – scope updated after decisions (section 10): the **ML model is the main deliverable**; human-participant studies are out of the core scope.
+> Status: **Data layer, metrics suite, and captioning pipeline complete; model architectures ready for training.**
+> Version 3 – Scope streamlined for a professional portfolio deliverable: **Track A (EMOTIC – Face + Multimodal Situation Text + Scene)** is the complete deliverable. Video track (MELD) is removed to prioritize depth, thorough calibration, and counterfactual probe evaluation within compute budgets.
 
 ---
 
@@ -48,20 +48,13 @@ Build and evaluate a multimodal model that outputs a **hypothesis about a person
 
 ## 2. Context channels
 
-| # | Channel | What it captures | Example signal / feature | Track | Priority |
-|---|---------|------------------|--------------------------|-------|----------|
-| 1 | **Face** (baseline) | Facial expression | Face crop embedding, action units (AUs) | A, B | Core |
-| 2 | **Body posture & gesture** | Open/closed posture, slumped/upright, hand-to-face | 2D pose keypoints (17–33 joints), joint angles, body-crop embedding | A, B | Core |
-| 3 | **Scene / environment** | Place and activity (funeral, party, hospital, sports field) | Scene embedding (CLIP / Places365), object tags | A, B | Core |
-| 4 | **Social interaction** | Other people present, proximity, gaze, joint attention, speaker/listener roles | Other-person detections, relative positions, gaze graph, turn structure | A, B | Core |
-| 5 | **Text / language** | What is said, and what the situation is | Track B: utterance + preceding dialogue turns. Track A: situation caption (see #6) | A (via caption), B | Core |
-| 6 | **Situation description** | Explicit cause of the emotion, e.g. "just received bad news" (deck Context A/B) | **Both** sources: VLM-generated captions (scalable) *and* hand-written author captions for a small controlled probe set | A, B | Core |
-| 7 | **Speech prosody** | Pitch, energy, speaking rate, pauses | wav2vec2 / Whisper embedding, openSMILE | B | Core for Track B |
-| 8 | **Temporal context** | What happened just before; emotion trajectory | Previous N frames / dialogue turns | B | Core for Track B |
-| 9 | **Demographic / cultural attributes** | Age group, perceived gender, culture | **Audit variables only**, never model inputs | A, B | Audit |
-| 10 | **Physiological signals** | Heart rate, GSR, eye-tracking | No suitable dataset in scope | – | Future work |
-
-Track A = images (EMOTIC). Track B = video/dialogue (MELD). See section 4.
+| # | Channel | What it captures | Example signal / feature | Priority |
+|---|---------|------------------|--------------------------|----------|
+| 1 | **Face** (baseline) | Facial expression | Face crop embedding (ViT Face Expression, 768-dim) | Core |
+| 2 | **Situation description** | Explicit cause and situation of the emotion | VLM-generated situation caption (RoBERTa GoEmotions, 768-dim) | Core |
+| 3 | **Scene / environment** | Place, background activity, and surrounding visual context | Scene embedding (CLIP ViT-B/32, 512-dim) | Core |
+| 4 | **Body posture & gesture** | Upper/full-body posture, slumped/upright | Body-crop embedding / fallback when face is occluded | Core |
+| 5 | **Counterfactual Probes** | Controlled situation modulation (*"won an award"* vs *"lost a job"*) | Author-written probe caption pairs for diagnostic evaluation | Core |
 
 ---
 
@@ -109,14 +102,11 @@ flowchart LR
 
 | Encoder | Candidate models/tools | Output |
 |---------|------------------------|--------|
-| Face | ViT / ResNet pretrained on AffectNet / RAF-DB; OpenFace or py-feat for AUs | Embedding + AU vector |
-| Body / posture | MediaPipe Pose / MMPose → keypoint transformer; body-crop CNN/ViT as alternative | Embedding |
-| Scene | CLIP image encoder, Places365 ResNet | Scene embedding + tags |
-| Social interaction | Person detector + gaze estimation + relation graph → small GNN | Graph embedding |
-| Text (transcript & caption) | RoBERTa / DeBERTa (pre-fine-tuned on GoEmotions-style data); sentence encoder for captions | Embedding |
-| Audio (Track B) | wav2vec2 / Whisper encoder; openSMILE | Embedding |
-| Video (Track B) | Frame-level features + small temporal transformer; optionally VideoMAE / X-CLIP | Sequence embedding |
-| VLM captioner | An open vision-language model (e.g. LLaVA / Qwen-VL / BLIP-2 class) | Situation caption + pseudo-appraisal tags |
+| Face | ViT Face Expression (`trpakov/vit-face-expression`, AffectNet-pretrained) | 768-dim embedding |
+| Text / Situation | RoBERTa GoEmotions (`SamLowe/roberta-base-go_emotions`) | 768-dim embedding |
+| Scene Context | CLIP Image Encoder (`openai/clip-vit-base-patch32`) | 512-dim embedding |
+| Body Fallback | Body-crop embedding (used when face is in F3 tier) | Embedding |
+| VLM Captioner | Qwen2-VL (`Qwen/Qwen2-VL-2B-Instruct`) with red target box prompting | Single situation description |
 
 All encoders project into a shared dimension `d` (e.g. 256–512) with a modality-type embedding.
 
@@ -286,11 +276,9 @@ Note: all dataset facts above are from memory; verify sizes, splits and licences
 - **VLM captioning**: an open-weights vision-language model run locally or on a GPU cluster; captions cached to disk.
 - **Experiment tracking**: Weights & Biases or MLflow; YAML configs (Hydra).
 - **Analysis**: pandas, scikit-learn, statsmodels, matplotlib/seaborn, Jupyter.
-- **Compute (decision: Google Colab GPU for training)**: the local machine has no NVIDIA GPU, so all model training, embedding extraction, VLM captioning and video processing run on a **Colab GPU**. The local machine is used for development, unit tests, data audit and light CPU preprocessing.
-  - **Colab constraints and how the plan handles them**: sessions are time-limited and can disconnect, the GPU type is not guaranteed, and the disk is wiped between sessions. Therefore: (1) every long job is **resumable** (checkpoints plus a cache of per-sample outputs written to Google Drive); (2) heavy steps are run **once and cached** – frozen-encoder embeddings, VLM captions, face/pose detections – so training the fusion/bottleneck on cached features is short; (3) experiments are configured by a single config file plus seed, so a run can be restarted from scratch or from a checkpoint; (4) results are logged to the experiment tracker, not only to the notebook.
-  - **Data on Colab**: datasets are stored on Google Drive (outside the OneDrive project folder) or uploaded as an archive and unpacked to the Colab local disk at session start (faster I/O than reading thousands of small images from Drive). The dataset licences (research use, no redistribution) apply: private Drive only, no sharing links.
-  - **Environment**: Colab's own Python (3.10–3.12 class) with `pip install -r requirements.txt` plus `torch`/`transformers`; the repository is cloned or synced into the session and run through notebooks or `python -m ctxemo ...` commands. Free-tier GPUs may be too small for LoRA fine-tuning of larger models or the VLM; if so, use smaller backbones, 4-bit/8-bit loading, or Colab Pro.
-  - Heavy parts: video (Track B), VLM captioning, and LoRA fine-tuning. Frozen encoders with **precomputed embeddings** keep most experiments cheap.
+- **Compute (Hybrid: Colab GPU Feature Extraction + Local Laptop Training)**:
+  - **Google Colab GPU (~15–20 min single session)**: Runs `Qwen2-VL-2B-Instruct` for situation captioning and extracts embeddings for face (`trpakov/vit-face-expression`), text (`SamLowe/roberta-base-go_emotions`), and scene (`openai/clip-vit-base-patch32`) on the 4k stratified subset. Saves `features_4k.npz` (~15 MB) to Google Drive.
+  - **Local Laptop (Instant CPU Execution)**: Trains the classification and cross-attention fusion heads ($M_1, M_3, M_4$) directly on local CPU/Apple Silicon in seconds per epoch. Evaluates mAP, CCC, 15-bin equal-mass ECE, AURC, and counterfactual probe swaps.
 - **Reproducibility**: fixed seeds, pinned environment file, versioned split files, cached features keyed by data/model version.
 
 ---
@@ -302,13 +290,12 @@ Team size is not a constraint, so the work is organised into workstreams that ca
 ### Workstreams
 | WS | Content | Depends on |
 |----|---------|-----------|
-| WS1 | Data: dataset register, loaders, splits, face/body/pose preprocessing, caching | – |
-| WS2 | Encoders and single-channel baselines (face, body, scene, social, text) | WS1 |
-| WS3 | VLM captioning and pseudo-appraisal generation, leakage checks, probe set | WS1 |
-| WS4 | Fusion, appraisal bottleneck, uncertainty (Track A) | WS2, WS3 |
-| WS5 | Track B: video/audio/dialogue pipeline and temporal module | WS1, WS2 |
-| WS6 | Evaluation suite: metrics, calibration, swap probes, bias audit | parallel from week 3 |
-| WS7 | Analysis and writing | all |
+| WS1 | Data: dataset register, 4k stratified splits, face preprocessing, caching | – |
+| WS2 | SOTA Encoders: Face ViT, Text RoBERTa, CLIP scene extraction | WS1 |
+| WS3 | VLM single-target captioning, leakage checks, counterfactual probe set | WS1 |
+| WS4 | Context-aware fusion (Cross-Attention & Gated MLP), uncertainty | WS2, WS3 |
+| WS5 | Evaluation suite: mAP, VAD CCC, 15-bin ECE calibration, selective prediction, swap probes | parallel |
+| WS6 | Analysis and portfolio documentation | all |
 
 ### Timeline
 | Weeks | Milestone | Deliverable |
@@ -349,13 +336,12 @@ Extensions (IEMOCAP, BoLD pretraining, optional human pilot) only if there is sl
 
 | # | Question | Decision |
 |---|----------|----------|
-| 1 | Emotion taxonomy | **EMOTIC's 26 categories (multi-label) + VAD** as primary; MELD's 7 classes for Track B; coarse taxonomy for cross-track comparison |
-| 2 | Primary dataset | **EMOTIC** (primary, images, body + scene context, multi-label + VAD); **MELD** as secondary (video, audio, dialogue); CAER optional |
-| 3 | Image or video | **Both**: Track A images, Track B video/dialogue |
-| 4 | Situation descriptions | **Both**: VLM-generated captions at scale + author-written captions for a small controlled probe set |
-| 5 | Graded scope | **The AI model is the main focus** (ML informed by cognitive science); human-participant study is not a goal |
-| 6 | Team size | **Not a constraint**; work organised in parallel workstreams (section 8) |
-| 7 | Training compute | **Google Colab GPU** for training, embedding extraction, captioning and video; local machine (no GPU) for development, tests and CPU preprocessing (section 7) |
+| 1 | Emotion taxonomy | **EMOTIC's 26 categories (multi-label) + VAD continuous (1–10)** |
+| 2 | Primary dataset | **EMOTIC** (representative stratified subset of 4,000 samples, ~3,000 images, clean 70/15/15 image-disjoint splits) |
+| 3 | Image or video | **Image + Situation Text only** (Video / MELD dropped to keep scope focused and self-contained) |
+| 4 | Situation descriptions | **Single target-situation description** generated by Qwen2-VL with emotion lexicon filtering |
+| 5 | Encoders | **Pretrained SOTA backbones**: ViT Face Expression + RoBERTa GoEmotions + CLIP Image ViT |
+| 6 | Training compute | **Hybrid**: Colab GPU for one-time feature extraction (~15–20 min) $\rightarrow$ local laptop CPU for training heads and evaluating metrics |
 
 ### Remaining small questions
 - Final choice of VLM captioner and face/pose toolchain (decide after a quick pilot on ~100 EMOTIC images).

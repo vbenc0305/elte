@@ -1,4 +1,4 @@
-﻿# Dataset register
+# Dataset register
 
 Plan step 1 ([`project_architecture_plan.md`](project_architecture_plan.md), section "Next steps"). One entry per dataset: licence, size, labels, splits.
 
@@ -8,11 +8,13 @@ Raw data lives in `emotic/` and `meld/` and is git-ignored (see [`.gitignore`](.
 
 ## Overview
 
-| | EMOTIC (primary, Track A) | MELD (secondary, Track B) | CAER / CAER-S (optional) |
+| | EMOTIC (Primary Dataset) | EMOTIC 4k Benchmark (Stratified Subset) | MELD (Deferred / Out of Scope) |
 |---|---|---|---|
-| Status | Downloaded, complete | Downloaded, complete | Not used |
-| Modality | Images (person + scene context) | Video + audio + transcript | Video clips / frames |
-| Source | Photos from MS COCO, ADE20K, framesdb, emodb_small | *Friends* TV series | TV shows |
+| **Status** | Downloaded, verified, complete | Generated (`ctxemo create-subset`) | Excluded to keep project scope clean |
+| **Modality** | Images (person + scene context) | Images + VLM Situation Captions | Video + audio + dialogue |
+| **Size** | 34,320 persons / 23,171 images | 4,000 persons / ~3,000 images | 13,708 utterances |
+| **Splits** | Official PAMI splits | Clean 70% Train / 15% Val / 15% Test | 9,989 train / 1,109 dev / 2,610 test |
+| **Image Leakage** | 383 images overlap train & val | **Zero (0) image overlap** across splits | N/A |
 
 ## EMOTIC
 

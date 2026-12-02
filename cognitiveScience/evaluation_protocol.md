@@ -1,8 +1,8 @@
 # Evaluation Protocol – Contextual Emotion Recognition
 
-> Companion to [`project_architecture_plan.md`](project_architecture_plan.md) (section 11, step 2).
-> Status: **v0.5 – audit-informed draft, not frozen.** Written before any model experiment. The data audit of EMOTIC and MELD is done (section 1.1, [`data_audit.md`](data_audit.md), [`dataset_register.md`](dataset_register.md)). Values marked `⟨TBD-val⟩` are fixed from **train/val data only** (section 9) once the face detector and reference models exist, then the protocol is frozen (section 10).
-> Rule: the **test sets are touched once per final model**, after the freeze. No threshold, subset boundary, temperature or hyperparameter may be chosen on test data.
+> Companion to [`project_architecture_plan.md`](project_architecture_plan.md).
+> Status: **v1.0 – Streamlined Multimodal Protocol.**
+> Rule: the **test sets are touched once per final model**. No threshold, subset boundary, temperature or hyperparameter may be chosen on test data.
 
 ---
 
@@ -19,7 +19,7 @@ This protocol defines, ahead of time:
 
 It maps to the research questions and hypotheses (RQ1–RQ5, H1–H4) in the plan. Model variants (M0–M7, Ref) are those in plan section 5.1.
 
-Notation: a sample `x = (t, c)` is a **target person** `t` (face crop, body crop, pose) plus **context** `c` (scene, other people, caption, and for Track B transcript/audio/previous turns). Model outputs for Track A: category scores `p(x) ∈ [0,1]^26` and `v(x) ∈ R^3` (valence, arousal, dominance). For Track B: class probabilities over 7 emotions.
+Notation: a sample `x = (t, c)` is a **target person** `t` (face crop, body crop fallback) plus **context** `c` (situation text caption, visual scene). Model outputs: category scores `p(x) ∈ [0,1]^26` and continuous VAD `v(x) ∈ R^3` (valence, arousal, dominance).
 
 ---
 

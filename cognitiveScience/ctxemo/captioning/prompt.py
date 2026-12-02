@@ -35,6 +35,7 @@ BLIND_PROMPT = (
 )
 
 PROMPTS = {"target": TARGET_PROMPT, "person_blind": BLIND_PROMPT}
+DEFAULT_VARIANTS = ("target",)
 GENERATION = {"max_new_tokens": 80, "do_sample": False, "max_side_px": 1024}
 TARGET_MARK = {"box_color_rgb": [255, 0, 0], "blind_fill": 127}
 
