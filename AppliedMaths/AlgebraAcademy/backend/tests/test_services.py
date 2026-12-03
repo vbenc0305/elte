@@ -278,3 +278,18 @@ def test_zh_requires_clarification_for_unreadable_answers(client, settings, user
     assert forced.status_code == 200 and forced.json()["passed"] is False
     assert len(forced.json()["remedial_lessons"]) == 5
     assert client.post(f"/api/assessments/{a['id']}/submit", json={"answers": {}, "force": True}).status_code == 409
+
+
+def test_zh_never_contains_self_assessed_or_proof_tasks(client, settings, user):
+    client.post("/api/materials/samples", json={})
+    s = Student(client, settings)
+    ch = client.get("/api/path").json()["chapters"][0]
+    s.finish_chapter_lessons(ch["id"])
+    a = client.post(f"/api/chapters/{ch['id']}/assessment/start").json()["assessment"]
+    with s.db() as conn:
+        qs = dbm.loads(dbm.scalar(conn, "SELECT questions FROM assessments WHERE id = ?", (a["id"],)))
+    assert len(qs) >= 5
+    for q in qs:
+        assert q["type"] != "proof"
+        assert q.get("category") != "proof"
+        assert not q.get("self_assessed")

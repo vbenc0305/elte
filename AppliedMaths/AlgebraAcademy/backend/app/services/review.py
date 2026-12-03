@@ -139,7 +139,7 @@ def _question_for(db: sqlite3.Connection, user_id: int, topic_id: int, difficult
                 break
             q = None
     if q is None:
-        pool = [c for c in candidates_for_topic(db, topic_id, rng) if c["type"] != "proof" and c["fingerprint"] not in avoid]
+        pool = [c for c in candidates_for_topic(db, topic_id, rng) if c["fingerprint"] not in avoid]
         q = rng.choice(pool) if pool else None
     if q is not None:
         q["topic_id"] = topic_id

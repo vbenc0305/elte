@@ -1,8 +1,7 @@
 """Exercises derived from the student's *own* lecture material (origin = 'source').
 
 Each exercise quotes the lecture text verbatim and carries a precise `source_reference`. Nothing mathematical
-is invented here: forms are mechanical transformations (hide the defined term, ask to restate/prove the
-lecturer's statement). Self-assessed forms use a rubric and show the lecture text as the model answer.
+is invented here: forms are mechanical transformations (hide the defined term).
 """
 from __future__ import annotations
 
@@ -91,54 +90,6 @@ def candidates_for_topic(db: sqlite3.Connection, topic_id: int, rng: random.Rand
                     fingerprint=f"src:{b['id']}:cloze",
                     explanation=f"Original text ({ref['label']}): {body}",
                     hints=["The missing word is the name of the concept being defined."]))
-            out.append(make_question(
-                type="proof", prompt=f"State the definition of **{term}** from the lecture as precisely as you can.",
-                answer={"criteria": ["Names the objects involved and their setting (e.g. the underlying set or field).",
-                                     "States every condition of the lecture's definition (none missing).",
-                                     "Uses correct mathematical notation and quantifiers."],
-                        "model": body},
-                difficulty="intermediate", category="recall", skill="source.restate_definition", origin="source",
-                source_reference=ref, topic_id=topic_id, fingerprint=f"src:{b['id']}:restate",
-                explanation=f"Lecture text ({ref['label']}): {body}",
-                hints=["Write the definition from memory first; then compare it with the lecture."]))
-        elif kind in ("theorem", "proposition", "lemma", "corollary"):
-            proof = next((x for x in blocks[i + 1:i + 3] if x["block_type"] == "proof" and not x["flagged"]), None)
-            label = _label(b)
-            out.append(make_question(
-                type="proof", prompt=f"State **{label}** from your lecture (all hypotheses and the conclusion).",
-                answer={"criteria": ["States all hypotheses of the result.", "States the conclusion exactly (no weaker or stronger claim).",
-                                     "Uses correct notation."],
-                        "model": body},
-                difficulty="intermediate", category="recall", skill="source.restate_theorem", origin="source",
-                source_reference=ref, topic_id=topic_id, fingerprint=f"src:{b['id']}:restate",
-                explanation=f"Lecture text ({ref['label']}): {body}",
-                hints=["Recall what has to hold (hypotheses) and what follows (conclusion)."]))
-            if proof and len(proof["body"]) > 40:
-                out.append(make_question(
-                    type="proof", prompt=f"Prove the following statement from your lecture.\n\n{quote(body)}",
-                    answer={"criteria": ["Sets up the proof correctly (what is assumed, what has to be shown).",
-                                         "Uses the key idea or step of the argument correctly.",
-                                         "Justifies every step by a definition, theorem or computation.",
-                                         "Reaches the stated conclusion."],
-                            "model": proof["body"]},
-                    difficulty="advanced", category="proof", skill="source.prove", origin="source",
-                    source_reference=source_reference(proof), topic_id=topic_id, fingerprint=f"src:{b['id']}:prove",
-                    explanation=f"Lecture proof ({source_reference(proof)['label']}): {proof['body']}",
-                    hints=["Start from the hypotheses and use the relevant definitions."]))
-        elif kind == "example" and len(body) > 40:
-            parts = re.split(r"\n\s*(?:\*\*)?(?:solution|megoldás)\b[.:]?(?:\*\*)?\s*", body, maxsplit=1, flags=re.IGNORECASE)
-            if len(parts) == 2 and parts[0].strip() and parts[1].strip():
-                question_text, solution = parts[0].strip(), parts[1].strip()
-                out.append(make_question(
-                    type="proof", prompt=f"Solve this example from your lecture, then compare with the lecture's solution.\n\n{quote(question_text)}",
-                    answer={"criteria": ["I obtained the same final result as the lecture.",
-                                         "I could justify every step of the calculation.",
-                                         "I can explain which definition or theorem each step uses."],
-                            "model": solution},
-                    difficulty="intermediate", category="computational", skill="source.example", origin="source",
-                    source_reference=ref, topic_id=topic_id, fingerprint=f"src:{b['id']}:example",
-                    explanation=f"Lecture solution ({ref['label']}): {solution}",
-                    hints=["Identify which definition or method from this topic the example uses."]))
     return out
 
 

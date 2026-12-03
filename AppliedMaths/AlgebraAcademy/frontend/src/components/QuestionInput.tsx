@@ -157,33 +157,6 @@ export function QuestionInput({ q, value, onChange, disabled, idPrefix, onEnter 
       );
     }
 
-    case 'proof': {
-      const checked = (value.checked as boolean[] | undefined) ?? [];
-      return (
-        <div className="field">
-          <label htmlFor={`${idPrefix}-proof`}>Write your argument</label>
-          <textarea
-            id={`${idPrefix}-proof`}
-            rows={7}
-            value={String(value.text ?? '')}
-            onChange={(e) => set({ text: e.target.value })}
-            disabled={disabled}
-            placeholder="State what you assume, what you want to show, and each step with its reason."
-          />
-          <fieldset className="rubric" disabled={disabled}>
-            <legend>Self-assessment rubric: tick what your argument contains</legend>
-            {(q.criteria ?? []).map((c, i) => (
-              <label key={i} className="check">
-                <input type="checkbox" checked={Boolean(checked[i])} onChange={(e) => set({ checked: (q.criteria ?? []).map((_, j) => (j === i ? e.target.checked : Boolean(checked[j]))) })} />
-                <RichText text={c} inline />
-              </label>
-            ))}
-          </fieldset>
-          <span className="help">Proofs cannot be verified automatically. You compare your argument with the model solution and rate it honestly.</span>
-        </div>
-      );
-    }
-
     default:
       return <p className="muted">This question type is rendered step by step.</p>;
   }

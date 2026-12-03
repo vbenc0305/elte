@@ -34,6 +34,8 @@ def _match(text: str) -> list[str]:
     found = [t for t in found if not (("." not in t) and any(o.startswith(t + ".") for o in found))]
     if "similar" in found:  # similarity is about "the same linear map in another basis": no linearity/kernel or plain coordinate exercises
         found = [t for t in found if t != "linmap" and t != "basis" and not t.startswith("basis.")]
+    if any(t.startswith("inner.") for t in found):  # inner product material mentions bases, coordinates, spans... without being about them
+        found = [t for t in found if t.startswith("inner.")]
     if any(t.startswith("eigen") for t in found):  # "independent eigenvectors" / "eigenbasis" are not topics on independence or bases
         found = [t for t in found if t not in ("indep", "basis")]
     return found[:4]

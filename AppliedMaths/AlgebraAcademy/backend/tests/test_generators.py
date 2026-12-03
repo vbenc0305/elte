@@ -60,7 +60,8 @@ def test_same_skill_gives_varied_questions():
 def test_every_topic_family_has_generators():
     for tag in ["det", "inverse", "rank", "indep", "span", "basis", "subspace", "linmap", "lincomb", "vspace",
                 "eigen.char_poly", "eigen.eigenvalues", "eigen.eigenvector", "eigen.multiplicity", "eigen.diagonalizable",
-                "basis.coordinates", "similar"]:
+                "basis.coordinates", "similar",
+                "inner.def", "inner.angle", "inner.norm", "inner.contain", "inner.gram"]:
         assert gen.generators_for_tags([tag]), tag
         for diff in ("beginner", "intermediate", "advanced"):
             q = gen.generate_for_tags([tag], diff, seed=5)
@@ -77,8 +78,27 @@ def test_guided_exercises_have_five_stages():
             assert len(public_view(q)["steps"]) == 5
 
 
+def test_inner_product_topics_alternate_theory_and_guided_practice():
+    """A chapter with inner product topics gets a guided practice lesson after every theory lesson."""
+    from app.services import content_builder as cb
+    for title, tag in [("Inner product spaces: definition and basic properties", "inner.def"),
+                       ("Norm, angle and orthogonality", "inner.angle"),
+                       ("The induced norm and its properties", "inner.norm"),
+                       ("The containment problem and the representation problem", "inner.contain"),
+                       ("The Gram matrix and the Gaussian normal equations", "inner.gram")]:
+        tags = cb.assign_tags("Lecture 8: Inner product spaces", title, [])
+        assert tags and tags[0] == tag, (title, tags)
+        assert gen.generate_guided(tags, 1) is not None, title
+
+
 def test_instantiate_roundtrip():
     q = gen.generate("eigen.eigenvector", "intermediate", 11)
     q["meta"]["difficulty"] = "intermediate"
     again = gen.instantiate(q["meta"])
     assert again["fingerprint"] == q["fingerprint"]
+
+
+def test_instantiate_roundtrip_guided_inner_product():
+    q = gen.generate_guided(["inner.gram", "inner.def"], 7)
+    assert q["meta"]["generator"] == "guided.inner.gram"
+    assert gen.instantiate(q["meta"])["fingerprint"] == q["fingerprint"]

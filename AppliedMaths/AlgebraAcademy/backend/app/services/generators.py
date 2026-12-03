@@ -8,6 +8,7 @@ Registry: GENERATORS[skill_key] -> Generator(tags, difficulties, category, fn)
 """
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass
 from typing import Callable
@@ -896,6 +897,407 @@ def similar_power(rng, difficulty):
 
 
 # =================================================================================================
+# Inner product spaces: definition, norm and angle, containment/representation, Gram matrix
+# =================================================================================================
+
+_XS = sp.Symbol("x")
+# integer vectors of R^3 with integer length (so cosines and norms stay rational)
+_INT_NORM_VECS = [(1, 2, 2), (2, 3, 6), (1, 4, 8), (4, 4, 7), (0, 3, 4), (0, 0, 5), (2, -1, 2)]
+
+
+def _ivec(rng, n=3, lo=-3, hi=4):
+    return sp.Matrix([rng.randint(lo, hi) for _ in range(n)])
+
+
+def _int_norm_vec(rng):
+    base = list(rng.choice(_INT_NORM_VECS))
+    rng.shuffle(base)
+    return sp.Matrix([c * rng.choice([-1, 1]) for c in base])
+
+
+def _indep_pair(rng, n=3, lo=-2, hi=3):
+    while True:
+        u1, u2 = _ivec(rng, n, lo, hi), _ivec(rng, n, lo, hi)
+        if sp.Matrix.hstack(u1, u2).rank() == 2:
+            return u1, u2
+
+
+def _gram(us):
+    return sp.Matrix(len(us), len(us), lambda i, j: us[j].dot(us[i]))
+
+
+def _rhs(us, v):
+    return sp.Matrix([v.dot(u) for u in us])
+
+
+def _lin(a, b):
+    """'2x-3y' style text for the vector a*x + b*y."""
+    def c(k, s):
+        return s if k == 1 else (f"-{s}" if k == -1 else f"{k}{s}")
+    return f"{c(a, 'x')}{'+' if b > 0 else '-'}{c(abs(b), 'y')}"
+
+
+# --- inner product axioms ---------------------------------------------------------------------
+
+@register("inner.def.weighted", ["inner.def"], ("beginner",))
+def inner_def_weighted(rng, difficulty):
+    w = [rng.randint(1, 4) for _ in range(3)]
+    x, y = _ivec(rng), _ivec(rng)
+    val = sum(w[i] * x[i] * y[i] for i in range(3))
+    form = " + ".join(f"{w[i] if w[i] != 1 else ''}x_{i + 1}y_{i + 1}" for i in range(3))
+    parts = " + ".join(f"{w[i]}\\cdot({x[i]})({y[i]})" for i in range(3))
+    return num_question(
+        f"On $\\mathbb R^3$ let $\\langle x,y\\rangle={form}$ (a weighted inner product). Compute $\\langle x,y\\rangle$ for $x={vtex(x)}$ and $y={vtex(y)}$.",
+        val, skill="inner.def.weighted", difficulty=difficulty,
+        hints=["Multiply the coordinates pairwise and weight each product with its coefficient."],
+        explanation=f"$\\langle x,y\\rangle={parts}={val}$.")
+
+
+@register("inner.def.diagonal_tf", ["inner.def"], ("beginner",), "conceptual")
+def inner_def_diagonal_tf(rng, difficulty):
+    ok = rng.random() < 0.5
+    while True:
+        a, b = rng.randint(-3, 4), rng.randint(-3, 4)
+        if (a > 0 and b > 0) == ok:
+            break
+    form = f"{a}x_1y_1+({b})x_2y_2"
+    why = (f"The form is symmetric and bilinear. For $x=(x_1,x_2)$ we get $\\langle x,x\\rangle={a}x_1^2+({b})x_2^2$, which is positive for all $x\\ne0$ exactly when both coefficients are positive; here they are ${a}$ and ${b}$."
+           if ok else
+           f"For $x=(x_1,x_2)$ we get $\\langle x,x\\rangle={a}x_1^2+({b})x_2^2$. The coefficient ${a if a <= 0 else b}$ is not positive, so $\\langle e_{1 if a <= 0 else 2},e_{1 if a <= 0 else 2}\\rangle\\le0$ and positive definiteness fails.")
+    return tf_question(f"$\\langle x,y\\rangle={form}$ is an inner product on $\\mathbb R^2$.", ok, skill="inner.def.diagonal_tf", difficulty=difficulty,
+                       hints=["Symmetry and linearity are clear. Test positive definiteness on the vectors $e_1,e_2$."], explanation=why)
+
+
+@register("inner.def.matrix_tf", ["inner.def"], ("intermediate",), "conceptual")
+def inner_def_matrix_tf(rng, difficulty):
+    ok = rng.random() < 0.5
+    while True:
+        a, b, c = rng.randint(1, 4), rng.randint(-3, 3), rng.randint(-1, 5)
+        if (a * c - b * b > 0) == ok:
+            break
+    M = sp.Matrix([[a, b], [b, c]])
+    why = (f"$M$ is symmetric with $a={a}>0$ and $\\det M={a * c - b * b}>0$, so it is positive definite and $y^TMx$ is an inner product."
+           if ok else
+           f"$M$ is symmetric but $\\det M={a * c - b * b}\\le0$ (with $a={a}>0$), so $M$ is not positive definite and positivity fails for some $x\\ne0$.")
+    return tf_question(f"$\\langle x,y\\rangle=y^{{T}}Mx$ with $M={mtex(M)}$ is an inner product on $\\mathbb R^2$.", ok,
+                       skill="inner.def.matrix_tf", difficulty=difficulty,
+                       hints=["A symmetric $2\\times2$ matrix is positive definite iff $a>0$ and $\\det M>0$."], explanation=why)
+
+
+@register("inner.def.frobenius", ["inner.def"], ("intermediate",))
+def inner_def_frobenius(rng, difficulty):
+    A, B = rand_matrix(rng, 2, 2, -3, 3), rand_matrix(rng, 2, 2, -3, 3)
+    val = (B.T * A).trace()
+    return num_question(
+        f"On $M_{{2\\times2}}(\\mathbb R)$ the Frobenius inner product is $\\langle A,B\\rangle=\\operatorname{{tr}}(B^TA)$. Compute it for $A={mtex(A)}$, $B={mtex(B)}$.",
+        val, skill="inner.def.frobenius", difficulty=difficulty,
+        hints=["$\\operatorname{tr}(B^TA)=\\sum_{i,j}a_{ij}b_{ij}$: multiply entry by entry and add."],
+        explanation=f"$B^TA={mtex(B.T * A)}$ with trace ${val}$.")
+
+
+@register("inner.def.integral", ["inner.def"], ("intermediate", "advanced"))
+def inner_def_integral(rng, difficulty):
+    if difficulty == "intermediate":
+        p = rng.randint(-3, 3) + rng.randint(1, 3) * _XS
+        q = rng.randint(-3, 3) + rng.randint(1, 3) * _XS
+    else:
+        p = rng.randint(1, 3) * _XS ** 2 + rng.randint(-2, 2) * _XS + rng.randint(-2, 2)
+        q = rng.randint(1, 3) * _XS + rng.randint(-2, 2)
+    val = sp.integrate(sp.expand(p * q), (_XS, 0, 1))
+    return num_question(
+        f"On the polynomials let $\\langle p,q\\rangle=\\int_0^1p(x)q(x)\\,dx$. Compute $\\langle p,q\\rangle$ for $p={sp.latex(p)}$ and $q={sp.latex(q)}$.",
+        val, skill="inner.def.integral", difficulty=difficulty,
+        hints=["Multiply the polynomials, then integrate term by term: $\\int_0^1x^k\\,dx=\\frac1{k+1}$."],
+        explanation=f"$pq={sp.latex(sp.expand(p * q))}$, and its integral over $[0,1]$ is ${T(val)}$.")
+
+
+@register("inner.def.parameter", ["inner.def"], ("advanced",))
+def inner_def_parameter(rng, difficulty):
+    a, c = rng.randint(1, 5), rng.randint(1, 5)
+    t = math.isqrt(a * c - 1)
+    return num_question(
+        f"For which largest integer $t$ is $\\langle x,y\\rangle={a}x_1y_1+t(x_1y_2+x_2y_1)+{c}x_2y_2$ an inner product on $\\mathbb R^2$?",
+        t, skill="inner.def.parameter", difficulty=difficulty,
+        hints=["Write the form as $y^TMx$ with $M=\\begin{pmatrix}a&t\\\\t&c\\end{pmatrix}$. Positive definite means $a>0$ and $\\det M>0$."],
+        explanation=f"$M$ is positive definite iff ${a}\\cdot{c}-t^2>0$, i.e. $t^2<{a * c}$. The largest integer with this property is ${t}$.")
+
+
+# --- norm, angle, orthogonality ---------------------------------------------------------------
+
+@register("inner.angle.orthogonal_k", ["inner.angle"], ("beginner",))
+def inner_angle_orthogonal_k(rng, difficulty):
+    a, b, c, d = (rng.randint(-3, 3) for _ in range(4))
+    e = rng.choice([1, -1, 2, -2])
+    k = sp.Rational(-(a * c + b * d), e)
+    x = f"\\begin{{pmatrix}}{a}\\\\{b}\\\\k\\end{{pmatrix}}"
+    return num_question(
+        f"In $\\mathbb R^3$ with the standard inner product, find $k$ such that $x={x}$ and $y={vtex(sp.Matrix([c, d, e]))}$ are orthogonal.",
+        k, skill="inner.angle.orthogonal_k", difficulty=difficulty,
+        hints=["Orthogonal means $\\langle x,y\\rangle=0$.", "Write $\\langle x,y\\rangle=0$ as a linear equation in $k$."],
+        explanation=f"$\\langle x,y\\rangle={a * c}+({b * d})+{e}k=0$, so $k={T(k)}$.")
+
+
+@register("inner.angle.cosine", ["inner.angle"], ("intermediate",))
+def inner_angle_cosine(rng, difficulty):
+    while True:
+        x, y = _int_norm_vec(rng), _int_norm_vec(rng)
+        nx, ny = sp.sqrt(x.dot(x)), sp.sqrt(y.dot(y))
+        if abs(x.dot(y)) != nx * ny:
+            break
+    val = sp.Rational(x.dot(y)) / (nx * ny)
+    return num_question(
+        f"In $\\mathbb R^3$ with the standard inner product let $x={vtex(x)}$ and $y={vtex(y)}$. Find the cosine of the angle between $x$ and $y$.",
+        val, skill="inner.angle.cosine", difficulty=difficulty,
+        hints=["$\\cos\\theta=\\dfrac{\\langle x,y\\rangle}{\\|x\\|\\,\\|y\\|}$.", "Both lengths are integers here."],
+        explanation=f"$\\langle x,y\\rangle={x.dot(y)}$, $\\|x\\|={nx}$, $\\|y\\|={ny}$, so $\\cos\\theta={T(val)}$.")
+
+
+@register("inner.angle.pythagoras", ["inner.angle"], ("intermediate",))
+def inner_angle_pythagoras(rng, difficulty):
+    a, b = rng.randint(1, 6), rng.randint(1, 6)
+    al, be = rng.choice([1, 2, 3]) * rng.choice([-1, 1]), rng.choice([1, 2, 3]) * rng.choice([-1, 1])
+    val = al ** 2 * a ** 2 + be ** 2 * b ** 2
+    return num_question(
+        f"In an inner product space $x\\perp y$, $\\|x\\|={a}$ and $\\|y\\|={b}$. Find $\\|{_lin(al, be)}\\|^2$.",
+        val, skill="inner.angle.pythagoras", difficulty=difficulty,
+        hints=["Expand $\\langle \\alpha x+\\beta y,\\alpha x+\\beta y\\rangle$; the mixed terms contain $\\langle x,y\\rangle=0$."],
+        explanation=f"By Pythagoras, $\\|\\alpha x+\\beta y\\|^2=\\alpha^2\\|x\\|^2+\\beta^2\\|y\\|^2={al ** 2}\\cdot{a ** 2}+{be ** 2}\\cdot{b ** 2}={val}$.")
+
+
+@register("inner.angle.projection", ["inner.angle"], ("advanced",))
+def inner_angle_projection(rng, difficulty):
+    while True:
+        x, y = _ivec(rng), _ivec(rng)
+        if y.dot(y) != 0 and x.dot(y) != 0:
+            break
+    t = sp.Rational(x.dot(y), y.dot(y))
+    return num_question(
+        f"In $\\mathbb R^3$ with the standard inner product let $x={vtex(x)}$ and $y={vtex(y)}$. Find the number $t$ for which $x-ty$ is orthogonal to $y$.",
+        t, skill="inner.angle.projection", difficulty=difficulty,
+        hints=["Require $\\langle x-ty,y\\rangle=0$ and use linearity in the first argument."],
+        explanation=f"$\\langle x-ty,y\\rangle=\\langle x,y\\rangle-t\\langle y,y\\rangle={x.dot(y)}-{y.dot(y)}t=0$, so $t={T(t)}$.")
+
+
+@register("inner.norm.length", ["inner.norm"], ("beginner",))
+def inner_norm_length(rng, difficulty):
+    x = _int_norm_vec(rng)
+    n = sp.sqrt(x.dot(x))
+    return num_question(
+        f"Find the length $\\|x\\|$ of $x={vtex(x)}$ in $\\mathbb R^3$ with the standard inner product.", n,
+        skill="inner.norm.length", difficulty=difficulty,
+        hints=["$\\|x\\|=\\sqrt{\\langle x,x\\rangle}$."],
+        explanation=f"$\\langle x,x\\rangle={x.dot(x)}$, so $\\|x\\|={n}$.")
+
+
+def _norm_triple(rng):
+    while True:
+        p, q = rng.randint(1, 9), rng.randint(1, 9)
+        r = rng.randint(-5, 5)
+        if r * r < p * q:
+            return p, q, r
+
+
+@register("inner.norm.parallelogram", ["inner.norm"], ("intermediate",))
+def inner_norm_parallelogram(rng, difficulty):
+    p, q, r = _norm_triple(rng)
+    s, d = p + q + 2 * r, p + q - 2 * r
+    return num_question(
+        f"In a real inner product space $\\|x\\|^2={p}$, $\\|y\\|^2={q}$ and $\\|x+y\\|^2={s}$. Find $\\|x-y\\|^2$.", d,
+        skill="inner.norm.parallelogram", difficulty=difficulty,
+        hints=["Use the parallelogram law $\\|x+y\\|^2+\\|x-y\\|^2=2\\|x\\|^2+2\\|y\\|^2$."],
+        explanation=f"$\\|x-y\\|^2=2\\cdot{p}+2\\cdot{q}-{s}={d}$.")
+
+
+@register("inner.norm.polarization", ["inner.norm"], ("intermediate",))
+def inner_norm_polarization(rng, difficulty):
+    p, q, r = _norm_triple(rng)
+    s, d = p + q + 2 * r, p + q - 2 * r
+    return num_question(
+        f"In a real inner product space $\\|x+y\\|^2={s}$ and $\\|x-y\\|^2={d}$. Find $\\langle x,y\\rangle$.", r,
+        skill="inner.norm.polarization", difficulty=difficulty,
+        hints=["Use the polarization identity $\\langle x,y\\rangle=\\frac14\\big(\\|x+y\\|^2-\\|x-y\\|^2\\big)$."],
+        explanation=f"$\\langle x,y\\rangle=\\frac14({s}-{d})={r}$.")
+
+
+@register("inner.norm.not_induced", ["inner.norm"], ("beginner",), "conceptual")
+def inner_norm_not_induced(rng, difficulty):
+    a, b = rng.choice([(1, 2), (2, 3), (1, 3), (3, 5)])
+    correct = rng.choice(["$\\|x\\|=|x_1|+|x_2|$", "$\\|x\\|=\\max(|x_1|,|x_2|)$"])
+    wrong = ["$\\|x\\|=\\sqrt{x_1^2+x_2^2}$", f"$\\|x\\|=\\sqrt{{{a}x_1^2+{b}x_2^2}}$", f"$\\|x\\|=\\sqrt{{x_1^2+x_1x_2+x_2^2}}$"]
+    why = ("For $x=(1,0)$, $y=(0,1)$: $\\|x+y\\|_1^2+\\|x-y\\|_1^2=4+4=8$ but $2\\|x\\|_1^2+2\\|y\\|_1^2=4$."
+           if "|x_1|+|x_2|" in correct else
+           "For $x=(1,0)$, $y=(0,1)$: $\\|x+y\\|_\\infty^2+\\|x-y\\|_\\infty^2=1+1=2$ but $2\\|x\\|_\\infty^2+2\\|y\\|_\\infty^2=4$.")
+    return mc_question(rng, "Which of these norms on $\\mathbb R^2$ is **not** induced by any inner product?", correct, wrong,
+                       explanation=why + " The parallelogram law fails, so the norm is not induced. The other three come from the inner products $y^TMx$ with $M$ positive definite.",
+                       skill="inner.norm.not_induced", difficulty=difficulty,
+                       hints=["A norm comes from an inner product iff it satisfies the parallelogram law.", "Test the parallelogram law on $e_1,e_2$."])
+
+
+@register("inner.norm.combination", ["inner.norm"], ("advanced",))
+def inner_norm_combination(rng, difficulty):
+    p, q, r = _norm_triple(rng)
+    al, be = rng.choice([1, 2, 3]) * rng.choice([-1, 1]), rng.choice([1, 2, 3]) * rng.choice([-1, 1])
+    val = al ** 2 * p + 2 * al * be * r + be ** 2 * q
+    return num_question(
+        f"In a real inner product space $\\|x\\|^2={p}$, $\\|y\\|^2={q}$ and $\\langle x,y\\rangle={r}$. Find $\\|{_lin(al, be)}\\|^2$.", val,
+        skill="inner.norm.combination", difficulty=difficulty,
+        hints=["Expand $\\langle\\alpha x+\\beta y,\\alpha x+\\beta y\\rangle=\\alpha^2\\|x\\|^2+2\\alpha\\beta\\langle x,y\\rangle+\\beta^2\\|y\\|^2$ (real case)."],
+        explanation=f"$\\|{_lin(al, be)}\\|^2={al ** 2}\\cdot{p}+2\\cdot({al})({be})\\cdot{r}+{be ** 2}\\cdot{q}={val}$.")
+
+
+# --- containment and representation problem ----------------------------------------------------
+
+@register("inner.contain.rhs", ["inner.contain"], ("beginner",))
+def inner_contain_rhs(rng, difficulty):
+    u1, u2 = _indep_pair(rng)
+    v = _ivec(rng, 3, -3, 4)
+    b = _rhs([u1, u2], v)
+    return mat_question(
+        f"In $\\mathbb R^3$ with the standard inner product let $u_1={vtex(u1)}$, $u_2={vtex(u2)}$ and $v={vtex(v)}$. "
+        "Compute the right-hand side $b=(\\langle v,u_1\\rangle,\\langle v,u_2\\rangle)^T$ of the normal equations.", b, vector=True,
+        skill="inner.contain.rhs", difficulty=difficulty,
+        hints=["$b_i=\\langle v,u_i\\rangle$ is the ordinary dot product of $v$ and $u_i$."],
+        explanation=f"$b={mtex(b)}$.")
+
+
+@register("inner.contain.coefficients", ["inner.contain"], ("intermediate",))
+def inner_contain_coefficients(rng, difficulty):
+    u1, u2 = _indep_pair(rng)
+    while True:
+        c = sp.Matrix([rng.randint(-3, 3), rng.randint(-3, 3)])
+        if c[0] != 0 or c[1] != 0:
+            break
+    v = c[0] * u1 + c[1] * u2
+    G, b = _gram([u1, u2]), _rhs([u1, u2], v)
+    return mat_question(
+        f"In $\\mathbb R^3$ let $u_1={vtex(u1)}$, $u_2={vtex(u2)}$ and $v={vtex(v)}$, which lies in $\\operatorname{{span}}(u_1,u_2)$. "
+        "Using the normal equations $Gc=b$, find the coefficient vector $c=(c_1,c_2)^T$ with $v=c_1u_1+c_2u_2$.", c, vector=True,
+        skill="inner.contain.coefficients", difficulty=difficulty,
+        hints=["$G=\\begin{pmatrix}\\langle u_1,u_1\\rangle&\\langle u_2,u_1\\rangle\\\\\\langle u_1,u_2\\rangle&\\langle u_2,u_2\\rangle\\end{pmatrix}$ and $b_i=\\langle v,u_i\\rangle$.",
+               f"Here $G={mtex(G)}$ and $b={mtex(b)}$. Solve $Gc=b$."],
+        explanation=f"$G={mtex(G)}$, $b={mtex(b)}$ and $c=G^{{-1}}b={mtex(c)}$.")
+
+
+@register("inner.contain.decide", ["inner.contain"], ("intermediate",), "conceptual")
+def inner_contain_decide(rng, difficulty):
+    u1, u2 = _indep_pair(rng)
+    inside = rng.random() < 0.5
+    while True:
+        if inside:
+            v = rng.randint(-3, 3) * u1 + rng.randint(-3, 3) * u2
+        else:
+            v = _ivec(rng, 3, -3, 4)
+        if sp.Matrix.hstack(u1, u2, v).rank() == (2 if inside else 3) and v.dot(v) != 0:
+            break
+    G, b = _gram([u1, u2]), _rhs([u1, u2], v)
+    c = G.inv() * b
+    bc, nv = (b.T * c)[0], v.dot(v)
+    why = (f"$G={mtex(G)}$, $b={mtex(b)}$, $c={mtex(c)}$ and $b^Tc={T(bc)}$. Since $\\|v\\|^2={nv}$ "
+           + ("equals $b^Tc$, $v\\in U$." if inside else "differs from $b^Tc$, $v\\notin U$."))
+    return tf_question(f"In $\\mathbb R^3$ let $u_1={vtex(u1)}$, $u_2={vtex(u2)}$ and $v={vtex(v)}$. Then $v\\in\\operatorname{{span}}(u_1,u_2)$.",
+                       inside, skill="inner.contain.decide", difficulty=difficulty,
+                       hints=["Solve the normal equations $Gc=b$ and compare $\\|v\\|^2$ with $b^Tc$: $v\\in U$ iff they are equal."], explanation=why)
+
+
+@register("inner.contain.parameter", ["inner.contain"], ("advanced",))
+def inner_contain_parameter(rng, difficulty):
+    while True:
+        u1, u2 = _indep_pair(rng)
+        if sp.Matrix([[u1[0], u2[0]], [u1[1], u2[1]]]).det() != 0:
+            break
+    c = sp.Matrix([rng.randint(-3, 3), rng.randint(-3, 3)])
+    v = c[0] * u1 + c[1] * u2
+    shown = f"\\begin{{pmatrix}}{v[0]}\\\\{v[1]}\\\\t\\end{{pmatrix}}"
+    return num_question(
+        f"In $\\mathbb R^3$ let $u_1={vtex(u1)}$ and $u_2={vtex(u2)}$. Find $t$ such that $v={shown}$ lies in $\\operatorname{{span}}(u_1,u_2)$.", v[2],
+        skill="inner.contain.parameter", difficulty=difficulty,
+        hints=["$v=c_1u_1+c_2u_2$: the first two coordinates determine $c_1,c_2$.", "Then read off the third coordinate."],
+        explanation=f"The first two coordinates give $c=({c[0]},{c[1]})$, hence $t={c[0]}\\cdot{u1[2]}+({c[1]})\\cdot{u2[2]}={v[2]}$.")
+
+
+# --- Gram matrix and normal equations -----------------------------------------------------------
+
+@register("inner.gram.matrix", ["inner.gram"], ("beginner", "intermediate"))
+def inner_gram_matrix(rng, difficulty):
+    n = 2 if difficulty == "beginner" else 3
+    us = [_ivec(rng, 3, -2, 3) for _ in range(n)]
+    G = _gram(us)
+    listing = ", ".join(f"u_{i + 1}={vtex(u)}" for i, u in enumerate(us))
+    return mat_question(
+        f"In $\\mathbb R^3$ with the standard inner product let ${listing}$. Compute the Gram matrix $G=(g_{{ij}})$, $g_{{ij}}=\\langle u_j,u_i\\rangle$.", G,
+        skill="inner.gram.matrix", difficulty=difficulty,
+        hints=["The diagonal entries are $\\|u_i\\|^2$; the matrix is symmetric.", "Each entry is a dot product of two of the vectors."],
+        explanation=f"$G={mtex(G)}$.")
+
+
+@register("inner.gram.determinant", ["inner.gram"], ("intermediate",))
+def inner_gram_determinant(rng, difficulty):
+    u1 = _ivec(rng, 3, -3, 3)
+    u2 = rng.choice([-2, 2, 3]) * u1 if rng.random() < 0.25 else _ivec(rng, 3, -3, 3)
+    G = _gram([u1, u2])
+    return num_question(
+        f"In $\\mathbb R^3$ let $u_1={vtex(u1)}$ and $u_2={vtex(u2)}$. Find $\\det G$ for the Gram matrix $G$ of $u_1,u_2$.", G.det(),
+        skill="inner.gram.determinant", difficulty=difficulty,
+        hints=["For two vectors $\\det G=\\|u_1\\|^2\\|u_2\\|^2-\\langle u_1,u_2\\rangle^2$.", "$\\det G=0$ exactly when the vectors are linearly dependent."],
+        explanation=f"$G={mtex(G)}$, $\\det G={G.det()}$" + ("; the vectors are dependent." if G.det() == 0 else "."))
+
+
+@register("inner.gram.normal_equations", ["inner.gram"], ("intermediate",))
+def inner_gram_normal_equations(rng, difficulty):
+    u1, u2 = _indep_pair(rng)
+    v = _ivec(rng, 3, -3, 4)
+    G, b = _gram([u1, u2]), _rhs([u1, u2], v)
+    c = G.inv() * b
+    return mat_question(
+        f"In $\\mathbb R^3$ let $u_1={vtex(u1)}$, $u_2={vtex(u2)}$ and $v={vtex(v)}$. Solve the normal equations $Gc=b$ for $c=(c_1,c_2)^T$.", c, vector=True,
+        skill="inner.gram.normal_equations", difficulty=difficulty,
+        hints=[f"$G={mtex(G)}$ and $b={mtex(b)}$.", "Solve the $2\\times2$ system, e.g. with $c=G^{-1}b$."],
+        explanation=f"$G={mtex(G)}$, $b={mtex(b)}$, $c=G^{{-1}}b={mtex(c)}$.")
+
+
+@register("inner.gram.distance", ["inner.gram"], ("advanced",))
+def inner_gram_distance(rng, difficulty):
+    u1, u2 = _indep_pair(rng)
+    v = _ivec(rng, 3, -3, 4)
+    G, b = _gram([u1, u2]), _rhs([u1, u2], v)
+    c = G.inv() * b
+    d2 = v.dot(v) - (b.T * c)[0]
+    return num_question(
+        f"In $\\mathbb R^3$ let $u_1={vtex(u1)}$, $u_2={vtex(u2)}$ and $v={vtex(v)}$. Find the squared distance $\\min_{{u\\in U}}\\|v-u\\|^2$ of $v$ from $U=\\operatorname{{span}}(u_1,u_2)$.",
+        d2, skill="inner.gram.distance", difficulty=difficulty,
+        hints=["Solve $Gc=b$; then $\\|v-w\\|^2=\\|v\\|^2-b^Tc$ for the closest vector $w=c_1u_1+c_2u_2$."],
+        explanation=f"$G={mtex(G)}$, $b={mtex(b)}$, $c={mtex(c)}$, so $\\|v\\|^2-b^Tc={v.dot(v)}-({T((b.T * c)[0])})={T(d2)}$.")
+
+
+@register("inner.gram.least_squares", ["inner.gram"], ("advanced",))
+def inner_gram_least_squares(rng, difficulty):
+    n = rng.choice([3, 4])
+    ts = sorted(rng.sample(range(-2, 5), n))
+    ys = [rng.randint(-3, 5) for _ in range(n)]
+    A = sp.Matrix(n, 2, lambda i, j: 1 if j == 0 else ts[i])
+    y = sp.Matrix(ys)
+    c = (A.T * A).inv() * (A.T * y)
+    pts = ", ".join(f"({t},{v})" for t, v in zip(ts, ys))
+    return mat_question(
+        f"Fit a line $y=c_1+c_2t$ to the points ${pts}$ in the least squares sense. Give $(c_1,c_2)^T$.", c, vector=True,
+        skill="inner.gram.least_squares", difficulty=difficulty,
+        hints=["Let $A$ have the columns $(1,\\dots,1)^T$ and $(t_1,\\dots,t_n)^T$. The normal equations are $A^TAc=A^Ty$."],
+        explanation=f"$A^TA={mtex(A.T * A)}$, $A^Ty={mtex(A.T * y)}$, so $c={mtex(c)}$.")
+
+
+@register("inner.gram.monomials", ["inner.gram"], ("intermediate",))
+def inner_gram_monomials(rng, difficulty):
+    lo, hi = rng.choice([(0, 1), (-1, 1), (0, 2), (1, 2)])
+    m, n = rng.randint(0, 2), rng.randint(0, 2)
+    val = sp.integrate(_XS ** (m + n), (_XS, lo, hi))
+    return num_question(
+        f"On the polynomials let $\\langle p,q\\rangle=\\int_{{{lo}}}^{{{hi}}}p(x)q(x)\\,dx$. This is the entry $\\langle x^{m},x^{n}\\rangle$ of the Gram matrix of $1,x,x^2$. Compute it.",
+        val, skill="inner.gram.monomials", difficulty=difficulty,
+        hints=["$\\langle x^m,x^n\\rangle=\\int x^{m+n}\\,dx$."],
+        explanation=f"$\\int_{{{lo}}}^{{{hi}}}x^{{{m + n}}}\\,dx={T(val)}$.")
+
+
+# =================================================================================================
 # Vector space axioms (curated, verified bank) and conceptual statements
 # =================================================================================================
 
@@ -1091,7 +1493,167 @@ def guided_rank(rng):
                    f"rank ${r}$, nullity ${4 - r}$.")
 
 
-GUIDED = {"det": guided_det, "inverse": guided_inverse, "eigen": guided_eigen, "indep": guided_independence, "rank": guided_rank}
+def guided_inner_def(rng):
+    want = rng.random() < 0.5
+    while True:
+        a, b, c = rng.randint(1, 4), rng.randint(-3, 3), rng.randint(-1, 5)
+        d = a * c - b * b
+        if (d > 0) == want and d != 0:
+            break
+    M = sp.Matrix([[a, b], [b, c]])
+    steps = [
+        _stage(rng, 1, "u", "What has to be true for $\\langle x,y\\rangle=y^TMx$ to be an inner product?",
+               "It must be conjugate (here: ordinary) symmetric, linear in the first argument and positive definite.",
+               ["It must only take integer values.", "It must satisfy $\\langle x,x\\rangle=1$ for every $x$.", "It only needs to be bilinear."],
+               "These are the three axioms of the definition; positive definiteness is the only one that can fail for a symmetric $M$.", "Recall the axioms (IP1)–(IP3)."),
+        _stage(rng, 2, "c", "For a symmetric matrix $M$, when is $y^TMx$ an inner product?",
+               "Exactly when $M$ is positive definite: $x^TMx>0$ for all $x\\ne0$.",
+               ["Exactly when all entries of $M$ are positive.", "Exactly when $\\det M=0$.", "Always, since $M$ is symmetric."],
+               "Symmetry gives (IP1), bilinearity gives (IP2), and (IP3) is positive definiteness.", "Which axiom does the matrix have to satisfy?"),
+        _stage(rng, 3, "m", "Which test decides positive definiteness of $\\begin{pmatrix}a&b\\\\b&c\\end{pmatrix}$?",
+               "$a>0$ and $\\det M=ac-b^2>0$.",
+               ["$a>0$ and $c>0$ is enough.", "$\\operatorname{tr}M>0$ is enough.", "$b>0$."],
+               "Leading principal minors must be positive; $a>0,c>0$ alone is not enough (e.g. $a=c=1$, $b=2$).", "Think of the $2\\times2$ minors criterion."),
+        num_question(f"Compute $\\det M$ for $M={mtex(M)}$.", d, skill="guided", difficulty="beginner",
+                     hints=["$\\det M=ac-b^2$."], explanation=f"$\\det M={a}\\cdot{c}-({b})^2={d}$."),
+        _stage(rng, 5, "i", f"With $a={a}$ and $\\det M={d}$, what follows?",
+               "$M$ is positive definite, so $\\langle\\cdot,\\cdot\\rangle$ is an inner product." if want else "$M$ is not positive definite, so $\\langle\\cdot,\\cdot\\rangle$ is not an inner product.",
+               ["$M$ is not positive definite, so $\\langle\\cdot,\\cdot\\rangle$ is not an inner product." if want else "$M$ is positive definite, so $\\langle\\cdot,\\cdot\\rangle$ is an inner product.",
+                "$M$ is singular, so the form is an inner product.", "Nothing can be concluded from the determinant."],
+               "Positive determinant together with $a>0$ means positive definite.", "Use the test from step 3."),
+    ]
+    return _guided(f"**Guided problem.** Decide whether $\\langle x,y\\rangle=y^TMx$ with $$M={mtex(M)}$$ is an inner product on $\\mathbb R^2$.",
+                   steps, "guided.inner.def", "beginner", f"$\\det M={d}$: {'inner product' if want else 'not an inner product'}.")
+
+
+def guided_inner_angle(rng):
+    while True:
+        x, y = _int_norm_vec(rng), _int_norm_vec(rng)
+        nx, ny = sp.sqrt(x.dot(x)), sp.sqrt(y.dot(y))
+        cosv = sp.Rational(x.dot(y)) / (nx * ny)
+        if abs(cosv) != 1:
+            break
+    kind = "orthogonal" if cosv == 0 else ("acute" if cosv > 0 else "obtuse")
+    labels = {"acute": "The angle is acute ($\\cos\\theta>0$).", "obtuse": "The angle is obtuse ($\\cos\\theta<0$).",
+              "orthogonal": "The vectors are orthogonal ($\\cos\\theta=0$)."}
+    steps = [
+        _stage(rng, 1, "u", "What do you have to find?", "The angle $\\theta\\in[0,\\pi]$ between $x$ and $y$, here through $\\cos\\theta$.",
+               ["The distance of $x$ from the origin only.", "The determinant of the matrix with columns $x,y$.", "A vector orthogonal to both."],
+               "The angle between two vectors is defined through their inner product and lengths.", "Read the question again."),
+        _stage(rng, 2, "c", "Which formula defines the angle in an inner product space?", "$\\cos\\theta=\\dfrac{\\langle x,y\\rangle}{\\|x\\|\\,\\|y\\|}$",
+               ["$\\cos\\theta=\\langle x,y\\rangle$", "$\\cos\\theta=\\dfrac{\\|x\\|\\,\\|y\\|}{\\langle x,y\\rangle}$", "$\\sin\\theta=\\dfrac{\\langle x,y\\rangle}{\\|x\\|\\,\\|y\\|}$"],
+               "That is Definition 3; the quotient lies in $[-1,1]$ by Cauchy–Schwarz.", "Think of the dot product formula."),
+        _stage(rng, 3, "m", "Which numbers do you compute first?", "$\\langle x,y\\rangle$, $\\|x\\|=\\sqrt{\\langle x,x\\rangle}$ and $\\|y\\|=\\sqrt{\\langle y,y\\rangle}$.",
+               ["Only $\\langle x,y\\rangle$.", "$\\det x$ and $\\det y$.", "$\\|x+y\\|$ and $\\|x-y\\|$ only."],
+               "The formula needs one inner product and two lengths.", "Look at the numerator and the denominator."),
+        num_question(f"Compute $\\cos\\theta$ for $x={vtex(x)}$, $y={vtex(y)}$ (standard inner product).", cosv, skill="guided", difficulty="beginner",
+                     hints=["Both lengths are integers."],
+                     explanation=f"$\\langle x,y\\rangle={x.dot(y)}$, $\\|x\\|={nx}$, $\\|y\\|={ny}$, so $\\cos\\theta={T(cosv)}$."),
+        _stage(rng, 5, "i", f"With $\\cos\\theta={T(cosv)}$, what can you say about $x$ and $y$?", labels[kind],
+               [labels[k] for k in labels if k != kind] + ["The vectors are linearly dependent."],
+               "The sign of $\\cos\\theta$ decides: positive acute, negative obtuse, zero orthogonal.", "Think of the sign of the inner product."),
+    ]
+    return _guided(f"**Guided problem.** Find the angle between $$x={vtex(x)},\\quad y={vtex(y)}$$ in $\\mathbb R^3$ and describe the position of the vectors.",
+                   steps, "guided.inner.angle", "beginner", f"$\\cos\\theta={T(cosv)}$.")
+
+
+def guided_inner_norm(rng):
+    p, q, r = _norm_triple(rng)
+    s, d = p + q + 2 * r, p + q - 2 * r
+    kind = "zero" if r == 0 else ("pos" if r > 0 else "neg")
+    labels = {"pos": f"$\\langle x,y\\rangle={r}>0$: the angle between $x$ and $y$ is acute.",
+              "neg": f"$\\langle x,y\\rangle={r}<0$: the angle between $x$ and $y$ is obtuse.",
+              "zero": "$\\langle x,y\\rangle=0$: $x$ and $y$ are orthogonal."}
+    steps = [
+        _stage(rng, 1, "u", "What is given and what is asked?", "Three squared norms are given; $\\|y\\|^2$ and the position of $x,y$ are asked.",
+               ["The vectors $x,y$ are given; their coordinates are asked.", "$\\langle x,y\\rangle$ is given; $\\|x\\|$ is asked.", "Nothing is given."],
+               "You know $\\|x\\|^2$, $\\|x+y\\|^2$ and $\\|x-y\\|^2$.", "Reread the problem."),
+        _stage(rng, 2, "c", "Which identity connects $\\|x+y\\|^2$, $\\|x-y\\|^2$, $\\|x\\|^2$ and $\\|y\\|^2$?",
+               "The parallelogram law: $\\|x+y\\|^2+\\|x-y\\|^2=2\\|x\\|^2+2\\|y\\|^2$.",
+               ["$\\|x+y\\|^2=\\|x\\|^2+\\|y\\|^2$ for all $x,y$.", "$\\|x+y\\|=\\|x\\|+\\|y\\|$ for all $x,y$.", "$\\langle x,y\\rangle=\\|x\\|\\|y\\|$ for all $x,y$."],
+               "Expanding both squares, the mixed terms cancel.", "Think of Theorem 7 (2)."),
+        _stage(rng, 3, "m", "Which identity then gives $\\langle x,y\\rangle$ from the norms?",
+               "Polarization: $\\langle x,y\\rangle=\\frac14\\big(\\|x+y\\|^2-\\|x-y\\|^2\\big)$.",
+               ["$\\langle x,y\\rangle=\\frac14\\big(\\|x+y\\|^2+\\|x-y\\|^2\\big)$.", "$\\langle x,y\\rangle=\\|x+y\\|\\,\\|x-y\\|$.", "$\\langle x,y\\rangle=\\|x\\|+\\|y\\|$."],
+               "Subtracting the two expansions leaves $4\\langle x,y\\rangle$.", "The mixed terms have opposite signs in the two expansions."),
+        num_question(f"Given $\\|x\\|^2={p}$, $\\|x+y\\|^2={s}$, $\\|x-y\\|^2={d}$ in a real inner product space, find $\\|y\\|^2$.", q,
+                     skill="guided", difficulty="beginner", hints=["$\\|y\\|^2=\\frac{\\|x+y\\|^2+\\|x-y\\|^2}2-\\|x\\|^2$."],
+                     explanation=f"$\\|y\\|^2=\\frac{{{s}+{d}}}2-{p}={q}$."),
+        _stage(rng, 5, "i", "Compute $\\langle x,y\\rangle$ by polarization. What does it say about $x$ and $y$?", labels[kind],
+               [labels[k] for k in labels if k != kind] + ["Nothing, since $\\|y\\|^2$ alone does not determine the angle."],
+               f"$\\langle x,y\\rangle=\\frac14({s}-{d})={r}$.", "Use the identity from step 3."),
+    ]
+    return _guided("**Guided problem.** In a real inner product space $\\|x\\|^2=" + f"{p}$, $\\|x+y\\|^2={s}$ and $\\|x-y\\|^2={d}$. Find $\\|y\\|^2$ and decide whether the angle between $x$ and $y$ is acute, obtuse or right.",
+                   steps, "guided.inner.norm", "beginner", f"$\\|y\\|^2={q}$ and $\\langle x,y\\rangle={r}$.")
+
+
+def guided_inner_contain(rng):
+    u1, u2 = _indep_pair(rng)
+    inside = rng.random() < 0.5
+    while True:
+        v = rng.randint(-3, 3) * u1 + rng.randint(-3, 3) * u2 if inside else _ivec(rng, 3, -3, 4)
+        if sp.Matrix.hstack(u1, u2, v).rank() == (2 if inside else 3):
+            break
+    G, b = _gram([u1, u2]), _rhs([u1, u2], v)
+    c = G.inv() * b
+    nv, bc = v.dot(v), (b.T * c)[0]
+    yes = f"$\\|v\\|^2={nv}=b^Tc$, so $v\\in U$ and $v=c_1u_1+c_2u_2$."
+    no = f"$\\|v\\|^2={nv}\\ne b^Tc={T(bc)}$, so $v\\notin U$; $c_1u_1+c_2u_2$ is only the closest vector of $U$ to $v$."
+    steps = [
+        _stage(rng, 1, "u", "What is asked?", "Whether $v$ is a linear combination of $u_1,u_2$ and, if so, with which coefficients.",
+               ["Whether $u_1,u_2$ are orthogonal.", "The length of $v$.", "The angle between $u_1$ and $u_2$."],
+               "Containment asks $v\\in U$; representation asks for the coefficients.", "Look at the question."),
+        _stage(rng, 2, "c", "How does the inner product turn $v=c_1u_1+c_2u_2$ into a $2\\times2$ system?",
+               "Take $\\langle\\cdot,u_i\\rangle$: $Gc=b$ with $g_{ij}=\\langle u_j,u_i\\rangle$, $b_i=\\langle v,u_i\\rangle$.",
+               ["It gives $c_i=\\langle v,u_i\\rangle$ in every case.", "It gives $c=v/(u_1+u_2)$.", "It gives $Gc=v$ with $G=u_1u_2^T$."],
+               "By linearity $\\langle v,u_i\\rangle=\\sum_jc_j\\langle u_j,u_i\\rangle$. The shortcut $c_i=\\langle v,u_i\\rangle$ needs orthonormal $u_i$.", "Apply $\\langle\\cdot,u_i\\rangle$ to both sides."),
+        _stage(rng, 3, "m", "What do you compute?", "$G$ (all $\\langle u_j,u_i\\rangle$) and $b$ (all $\\langle v,u_i\\rangle$), then solve $Gc=b$.",
+               ["Only $\\|v\\|$.", "The determinant of $v$.", "Only $\\langle u_1,u_2\\rangle$."],
+               "These are exactly the data of the normal equations.", "Which numbers appear in $Gc=b$?"),
+        mat_question(f"Here $u_1={vtex(u1)}$, $u_2={vtex(u2)}$, $v={vtex(v)}$ (so $G={mtex(G)}$, $b={mtex(b)}$). Solve $Gc=b$.", c, vector=True,
+                     skill="guided", difficulty="beginner", hints=["Use $c=G^{-1}b$."], explanation=f"$c={mtex(c)}$."),
+        _stage(rng, 5, "i", f"Compare $\\|v\\|^2={nv}$ with $b^Tc={T(bc)}$. What follows?", yes if inside else no,
+               [no if inside else yes, "The normal equations are solvable, hence $v\\in U$ (always).", "Nothing, because $c$ is not unique."],
+               "$\\|v-w\\|^2=\\|v\\|^2-b^Tc$ for $w=c_1u_1+c_2u_2$, and $v\\in U$ iff $v=w$. The normal equations are solvable even if $v\\notin U$.", "Use Theorem 10 (3)."),
+    ]
+    return _guided("**Guided problem.** In $\\mathbb R^3$ let " + f"$u_1={vtex(u1)}$, $u_2={vtex(u2)}$, $v={vtex(v)}$. Decide whether $v\\in\\operatorname{{span}}(u_1,u_2)$ and find the coefficients (or the best approximation).",
+                   steps, "guided.inner.contain", "beginner", f"$c={mtex(c)}$; " + ("$v\\in U$." if inside else "$v\\notin U$."))
+
+
+def guided_inner_gram(rng):
+    n = 3
+    ts = sorted(rng.sample(range(-2, 4), n))
+    ys = [rng.randint(-3, 5) for _ in range(n)]
+    A = sp.Matrix(n, 2, lambda i, j: 1 if j == 0 else ts[i])
+    y = sp.Matrix(ys)
+    G, b = A.T * A, A.T * y
+    c = G.inv() * b
+    err = y.dot(y) - (b.T * c)[0]
+    pts = ", ".join(f"({t},{v})" for t, v in zip(ts, ys))
+    steps = [
+        _stage(rng, 1, "u", "What is the problem in terms of vectors?",
+               "Find $c_1,c_2$ minimising $\\|y-c_1u_1-c_2u_2\\|$ with $u_1=(1,1,1)^T$ and $u_2=(t_1,t_2,t_3)^T$.",
+               ["Find $c$ with $Ac=y$ exactly.", "Find the largest $c_i$.", "Find the angle between $u_1$ and $u_2$."],
+               "Three points generally do not lie on a line, so the system $Ac=y$ is not solvable; we minimise the error.", "What does 'least squares' mean?"),
+        _stage(rng, 2, "c", "Which system gives the minimiser?", "The normal equations $Gc=b$, i.e. $A^TAc=A^Ty$.",
+               ["$Gc=0$.", "$c=A^Ty$.", "$A c=y$ solved exactly."],
+               "The Gram matrix of the columns is $G=A^TA$ and $b=A^Ty$.", "Think of Corollary 1."),
+        _stage(rng, 3, "m", "Why does its solution minimise the error?",
+               "Because the residual $y-Ac$ is orthogonal to $u_1,u_2$, so by Pythagoras every other vector of $U$ is farther from $y$.",
+               ["Because $G$ is the identity matrix.", "Because $b=0$.", "Because the residual is parallel to $Ac$."],
+               "That is the proof of Theorem 11.", "Remember the Pythagoras argument."),
+        mat_question(f"Fit $y=c_1+c_2t$ to the points ${pts}$ (here $G={mtex(G)}$, $b={mtex(b)}$). Solve $Gc=b$.", c, vector=True,
+                     skill="guided", difficulty="beginner", hints=["Use $c=G^{-1}b$."], explanation=f"$c={mtex(c)}$."),
+        num_question("What is the minimal squared error $\\|y-Ac\\|^2$? (Use $\\|y\\|^2-b^Tc$.)", err, skill="guided", difficulty="beginner",
+                     hints=[f"$\\|y\\|^2={y.dot(y)}$ and $b^Tc={T((b.T * c)[0])}$."], explanation=f"$\\|y\\|^2-b^Tc={y.dot(y)}-({T((b.T * c)[0])})={T(err)}$."),
+    ]
+    return _guided(f"**Guided problem.** Find the least squares line $y=c_1+c_2t$ through the points ${pts}$.",
+                   steps, "guided.inner.gram", "beginner", f"$c={mtex(c)}$, minimal squared error ${T(err)}$.")
+
+
+GUIDED = {"det": guided_det, "inverse": guided_inverse, "eigen": guided_eigen, "indep": guided_independence, "rank": guided_rank,
+          "inner.def": guided_inner_def, "inner.angle": guided_inner_angle, "inner.norm": guided_inner_norm,
+          "inner.contain": guided_inner_contain, "inner.gram": guided_inner_gram}
 
 
 # =================================================================================================
@@ -1145,11 +1707,11 @@ def generate_for_tags(tags: list[str], difficulty: str, seed: int, avoid: set[st
 
 
 def generate_guided(tags: list[str], seed: int) -> dict | None:
-    fams = [t.split(".")[0] for t in tags]
-    for fam in fams:
-        if fam in GUIDED:
-            q = GUIDED[fam](random.Random(seed))
-            q["meta"] = {**q.get("meta", {}), "generator": "guided." + fam, "seed": seed}
+    for tag in tags:
+        key = tag if tag in GUIDED else tag.split(".")[0]  # a full tag such as "inner.gram" wins over its family
+        if key in GUIDED:
+            q = GUIDED[key](random.Random(seed))
+            q["meta"] = {**q.get("meta", {}), "generator": "guided." + key, "seed": seed}
             return q
     return None
 
@@ -1167,23 +1729,3 @@ def instantiate(meta: dict) -> dict | None:
     return generate(key, meta.get("difficulty", GENERATORS[key].difficulties[0]), meta["seed"])
 
 
-# =================================================================================================
-# Proof tasks (curated rubrics, self-assessed)
-# =================================================================================================
-
-def _make_proof_gen(fam: str):
-    items = [p for p in concept_bank.PROOFS if p[0] == fam]
-    diffs = tuple(sorted({p[4] for p in items}, key=["beginner", "intermediate", "advanced"].index))
-
-    def fn(rng, difficulty):
-        pool = [p for p in items if p[4] == difficulty] or items
-        _, prompt, criteria, model, diff = rng.choice(pool)
-        return make_question(type="proof", prompt=prompt, difficulty=difficulty, category="proof", skill=f"proof.{fam}",
-                             answer={"criteria": criteria, "model": model}, explanation=model,
-                             hints=["Write down exactly what has to be shown, then use the definitions step by step."])
-    return diffs, fn
-
-
-for _fam in sorted({p[0] for p in concept_bank.PROOFS}):
-    _diffs, _fn = _make_proof_gen(_fam)
-    GENERATORS[f"proof.{_fam}"] = Generator(f"proof.{_fam}", [_fam], _diffs, "proof", _fn)

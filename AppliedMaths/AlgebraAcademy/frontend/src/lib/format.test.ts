@@ -12,7 +12,6 @@ describe('question helpers', () => {
   it('builds empty submissions with the right shape', () => {
     expect(emptySubmission({ ...base, type: 'matrix', shape: [2, 3] })).toEqual({ matrix: [['', '', ''], ['', '', '']] });
     expect(emptySubmission({ ...base, type: 'fill_blank', blank_count: 2 })).toEqual({ blanks: ['', ''] });
-    expect(emptySubmission({ ...base, type: 'proof', criteria: ['a', 'b'] })).toEqual({ text: '', checked: [false, false] });
     expect(emptySubmission({ ...base, type: 'multi_step', steps: [{ ...base, type: 'multiple_choice' }, base] })).toEqual({
       answers: [{ index: null }, { text: '' }],
     });

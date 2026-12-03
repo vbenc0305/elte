@@ -4,10 +4,10 @@ A *question* is a plain dict (JSON-serialisable) so that it can be snapshotted i
 review items:
 
     type        multiple_choice | true_false | numeric | expression | matrix | vector | number_list |
-                fill_blank | proof | multi_step
+                fill_blank | multi_step
     prompt      markdown with $...$ LaTeX
     difficulty  beginner | intermediate | advanced
-    category    computational | conceptual | recall | proof
+    category    computational | conceptual | recall
     skill       generator key / topic skill, e.g. "eigen.char_poly"
     choices     list[str] (multiple_choice)
     answer      type-specific answer specification (never sent to the client before submission)
@@ -26,7 +26,7 @@ from . import mathcheck as mc
 from .mathcheck import MathParseError
 
 DIFFICULTIES = ("beginner", "intermediate", "advanced")
-SELF_ASSESSED_TYPES = {"proof"}
+SELF_ASSESSED_TYPES: set[str] = set()
 
 
 class NeedsClarification(ValueError):
@@ -84,8 +84,6 @@ def public_view(q: dict[str, Any]) -> dict[str, Any]:
         view["shape"] = [m.rows, m.cols]
     if q["type"] == "fill_blank":
         view["blank_count"] = len(ans.get("blanks", []))
-    if q["type"] == "proof":
-        view["criteria"] = ans.get("criteria", [])
     if q["type"] == "multi_step":
         view["steps"] = [public_view(s) for s in q.get("steps", [])]
     return view
@@ -109,8 +107,6 @@ def answer_display(q: dict[str, Any]) -> str:
         return ", ".join(f"${mc.tex(mc.parse_expression(v))}$" for v in a["values"])
     if t == "fill_blank":
         return "; ".join(b["accept"][0] for b in a["blanks"])
-    if t == "proof":
-        return a.get("model", "")
     if t == "multi_step":
         return "\n".join(f"{i + 1}. {answer_display(s)}" for i, s in enumerate(q.get("steps", [])))
     return ""
@@ -209,19 +205,6 @@ def grade(q: dict[str, Any], sub: dict[str, Any]) -> Grade:
             score = correct / max(1, len(blanks))
             return Grade(score > 0.999, score, "" if score > 0.999 else f"{correct} of {len(blanks)} blanks correct.", details=details)
 
-        if t == "proof":
-            text = _get_text(sub)
-            if len(text) < 20:
-                raise NeedsClarification("Write out your argument (at least a couple of sentences) before self-assessing.")
-            criteria = a.get("criteria", [])
-            checked = list(sub.get("checked") or [])
-            if len(checked) != len(criteria):
-                raise NeedsClarification("Tick each rubric criterion you satisfied (or leave unticked if not).")
-            score = sum(1 for c in checked if c) / max(1, len(criteria))
-            ok = score >= 0.8
-            return Grade(ok, score, "Self-assessed against the rubric. Compare with the model answer below.",
-                         needs_review=True, details=[{"criterion": c, "met": bool(m)} for c, m in zip(criteria, checked)])
-
         if t == "multi_step":
             subs = sub.get("answers") or []
             steps = q.get("steps", [])
@@ -264,8 +247,6 @@ def reference_submission(q: dict[str, Any]) -> dict[str, Any]:
         return {"text": ", ".join(a["values"])}
     if t == "fill_blank":
         return {"blanks": [b["accept"][0] for b in a["blanks"]]}
-    if t == "proof":
-        return {"text": "A complete argument following the model solution.", "checked": [True] * len(a["criteria"])}
     if t == "multi_step":
         return {"answers": [reference_submission(s) for s in q["steps"]]}
     raise ValueError(t)
@@ -288,8 +269,6 @@ def describe_submission(q: dict[str, Any], sub: dict[str, Any] | None) -> str:
             return str(sub.get("text", m or ""))
         if t == "fill_blank":
             return " | ".join(str(b) for b in (sub.get("blanks") or []))
-        if t == "proof":
-            return str(sub.get("text", ""))[:600]
         if t == "multi_step":
             return " ; ".join(describe_submission(s, a) for s, a in zip(q["steps"], sub.get("answers") or []))
     except (KeyError, ValueError, IndexError, TypeError):

@@ -1,4 +1,4 @@
-﻿"""Mini ZH: composition, resumable attempts, grading, pass/fail logic and history.
+"""Mini ZH: composition, resumable attempts, grading, pass/fail logic and history.
 
 Rules (see docs/ARCHITECTURE.md):
 * 10 questions (configurable), difficulty mix 3 beginner / 4 intermediate / 3 advanced, topics covered round-robin.
@@ -70,7 +70,6 @@ def compose(db: sqlite3.Connection, topics: list[dict[str, Any]], seed: int, avo
     chosen: list[dict[str, Any]] = []
     type_count: Counter[str] = Counter()
     cat_count: Counter[str] = Counter()
-    proofs = 0
     for k, diff in enumerate(slots):
         picked = None
         for strict in (True, False):  # first look for an exact difficulty match in any topic, then relax
@@ -79,13 +78,12 @@ def compose(db: sqlite3.Connection, topics: list[dict[str, Any]], seed: int, avo
                 cands: list[dict[str, Any]] = []
                 if info["tags"]:
                     for _ in range(8):
-                        q = generators.generate_for_tags(info["tags"], diff, rng.randrange(1, 10 ** 9), avoid=used)
-                        if q is not None and q["type"] != "multi_step":
+                        q = generators.generate_for_tags(info["tags"], diff, rng.randrange(1, 10 ** 9), avoid=used, exclude_category="proof")
+                        if q is not None and q["type"] != "multi_step" and q["type"] != "proof":
                             cands.append(q)
                 ok_difficulties = {"beginner": ("beginner",), "intermediate": ("beginner", "intermediate"),
                                    "advanced": ("intermediate", "advanced")}[diff]
-                cands += [q for q in info["src"] if q["fingerprint"] not in used and q["difficulty"] in ok_difficulties]
-                cands = [q for q in cands if not (q["type"] == "proof" and (proofs >= 1 or diff == "beginner"))]
+                cands += [q for q in info["src"] if q["fingerprint"] not in used and q["difficulty"] in ok_difficulties and q["type"] != "proof"]
                 if strict:
                     cands = [q for q in cands if q["difficulty"] == diff]
                 seen_fp: set[str] = set()
@@ -109,7 +107,6 @@ def compose(db: sqlite3.Connection, topics: list[dict[str, Any]], seed: int, avo
         used.add(q["fingerprint"])
         type_count[q["type"]] += 1
         cat_count[q["category"]] += 1
-        proofs += 1 if q["type"] == "proof" else 0
         chosen.append(q)
     if len(chosen) < MIN_QUESTIONS:
         raise unprocessable("Not enough exercisable material in this chapter to compose a Mini ZH (needs at least "

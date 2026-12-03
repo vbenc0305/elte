@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../api';
 import { emptySubmission, isFilled, TYPE_LABELS } from '../lib/questions';
 import type { GameEvents, QuestionView, Submission } from '../types';
@@ -112,7 +112,7 @@ function SingleRunner({ q, backend, onOutcome, label, solved, singleAttempt }: P
         <SourceChip reference={q.source_reference} />
       </div>
       <RichText text={q.prompt} className="question-prompt" />
-      <QuestionInput q={q} value={sub} onChange={setSub} disabled={locked} idPrefix={`q${q.id ?? label ?? 'x'}`} onEnter={q.type === 'proof' ? undefined : () => void submit()} />
+      <QuestionInput q={q} value={sub} onChange={setSub} disabled={locked} idPrefix={`q${q.id ?? label ?? 'x'}`} onEnter={() => void submit()} />
 
       {hints.length > 0 && (
         <ol className="hints" aria-label="Hints">
@@ -132,7 +132,7 @@ function SingleRunner({ q, backend, onOutcome, label, solved, singleAttempt }: P
       <div className="question-actions">
         {!done && !outcome && (
           <button type="submit" className="btn btn-primary" disabled={!canSubmit}>
-            {busy ? 'Checkingâ€¦' : q.type === 'proof' ? 'Submit self-assessment' : 'Check answer'}
+            {busy ? 'Checking…' : 'Check answer'}
           </button>
         )}
         {outcome && !done && !singleAttempt && (

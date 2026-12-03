@@ -20,8 +20,6 @@ def wrong_submission(q: dict[str, Any]) -> dict[str, Any]:
         return {"text": "987654"}
     if t == "fill_blank":
         return {"blanks": ["zzzz"] * len(a["blanks"])}
-    if t == "proof":
-        return {"text": "A deliberately incomplete attempt at the argument.", "checked": [False] * len(a["criteria"])}
     if t == "multi_step":
         return {"answers": [wrong_submission(s) for s in q["steps"]]}
     raise ValueError(t)

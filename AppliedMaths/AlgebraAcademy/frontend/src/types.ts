@@ -20,7 +20,7 @@ export interface SourceRef {
 export interface QuestionView {
   id?: number;
   index?: number;
-  type: 'multiple_choice' | 'true_false' | 'numeric' | 'expression' | 'matrix' | 'vector' | 'number_list' | 'fill_blank' | 'proof' | 'multi_step';
+  type: 'multiple_choice' | 'true_false' | 'numeric' | 'expression' | 'matrix' | 'vector' | 'number_list' | 'fill_blank' | 'multi_step';
   prompt: string;
   difficulty: Difficulty;
   category: string;

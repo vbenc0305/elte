@@ -94,9 +94,3 @@ def test_fill_blank_and_multi_step():
     assert grade(m, {"answers": [{"text": "2"}, {"index": 0}]}).score == 0.5
 
 
-def test_proof_is_marked_for_review():
-    q = make_question(type="proof", prompt="Prove it", answer={"criteria": ["a", "b"], "model": "m"})
-    g = grade(q, {"text": "A sufficiently long proof attempt.", "checked": [True, True]})
-    assert g.correct and g.needs_review
-    with pytest.raises(NeedsClarification):
-        grade(q, {"text": "short", "checked": [True, True]})

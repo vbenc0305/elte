@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, ApiError, errorMessage } from '../api';
 import { QuestionInput } from '../components/QuestionInput';
@@ -255,7 +255,6 @@ function ResultView({ result: r }: { result: AssessmentResult }) {
             )}
           </p>
           {r.events && r.events.xp_gained > 0 && <p>+{r.events.xp_gained} XP earned{r.events.level_up ? ` Â· level ${r.events.level} reached` : ''}.</p>}
-          {r.self_assessed_count > 0 && <p className="muted small">{plural(r.self_assessed_count, 'question')} (proofs) were scored from your own rubric self-assessment.</p>}
           {pass && r.next_chapter && (
             <div className="row">
               <Link className="btn btn-primary" to="/path">
@@ -315,7 +314,6 @@ function ResultView({ result: r }: { result: AssessmentResult }) {
               <span className="sr-only">{q.correct ? ' correct' : ' incorrect'}</span>
               {q.unanswered && <Badge tone="warn">unanswered</Badge>}
               {q.unreadable && <Badge tone="warn">unreadable</Badge>}
-              {q.needs_review && <Badge tone="muted">self-assessed</Badge>}
             </summary>
             <RichText text={q.prompt} />
             <p>

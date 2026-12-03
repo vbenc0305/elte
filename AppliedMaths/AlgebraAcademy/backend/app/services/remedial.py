@@ -45,10 +45,8 @@ def _fresh(tags: list[str], difficulty: str, rng: random.Random, avoid: set[str]
     return None
 
 
-def _source_pick(db: sqlite3.Connection, topic_id: int, rng: random.Random, avoid: set[str], difficulties: tuple[str, ...],
-                 allow_proof: bool = False):
-    pool = [q for q in candidates_for_topic(db, topic_id, rng) if q["fingerprint"] not in avoid and q["difficulty"] in difficulties
-            and (allow_proof or q["type"] != "proof")]
+def _source_pick(db: sqlite3.Connection, topic_id: int, rng: random.Random, avoid: set[str], difficulties: tuple[str, ...]):
+    pool = [q for q in candidates_for_topic(db, topic_id, rng) if q["fingerprint"] not in avoid and q["difficulty"] in difficulties]
     return rng.choice(pool) if pool else None
 
 

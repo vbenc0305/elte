@@ -9,6 +9,11 @@ from __future__ import annotations
 
 # Keyword -> skill tag. Matching is case-insensitive on topic titles/lecture text (English + Hungarian).
 TAG_KEYWORDS: list[tuple[str, str]] = [
+    (r"\bgram\b|normal equation|normálegyenlet", "inner.gram"),
+    (r"containment|representation problem|tartalmazás", "inner.contain"),
+    (r"\bangle\b|orthogon|cauchy|pythagor|\bszög\b|ortogonál|merőleges", "inner.angle"),
+    (r"\bnorm\b|parallelogram|polariz|indukált norma", "inner.norm"),
+    (r"inner product|skaláris szorzat|euclidean space|unitary", "inner.def"),
     (r"characteristic|karakterisztikus", "eigen.char_poly"),
     (r"eigenvalue|sajátérték", "eigen.eigenvalues"),
     (r"eigenvector|sajátvektor", "eigen.eigenvector"),
@@ -31,6 +36,11 @@ TAG_KEYWORDS: list[tuple[str, str]] = [
 
 # Supplementary teaching text per tag family.
 SUPPLEMENTS: dict[str, dict] = {
+    "inner": {
+        "intuition": "An inner product measures how much two vectors point in the same direction: it generalises the dot product of $\\mathbb R^n$ to any vector space (functions, polynomials, matrices). From it you get lengths $\\|x\\|=\\sqrt{\\langle x,x\\rangle}$, angles $\\cos\\theta=\\frac{\\langle x,y\\rangle}{\\|x\\|\\|y\\|}$ and orthogonality $\\langle x,y\\rangle=0$. Because all of this is computed from numbers $\\langle\\cdot,\\cdot\\rangle$, questions such as 'is $v$ a combination of $u_1,\\dots,u_k$?' become small linear systems (the Gram matrix and the normal equations).",
+        "mistakes": ["Forgetting positive definiteness: a symmetric bilinear form such as $x_1y_1-x_2y_2$ is not an inner product.", "Using $c_i=\\langle v,u_i\\rangle$ as coefficients when the $u_i$ are not orthonormal: in general you must solve $Gc=b$.", "Mixing up the order in the Gram matrix $g_{ij}=\\langle u_j,u_i\\rangle$ (it only matters for complex spaces, but be consistent).", "Believing that every norm comes from an inner product: only norms satisfying the parallelogram law do."],
+        "connections": "A symmetric positive definite matrix $M$ defines the inner product $y^TMx$ on $\\mathbb R^n$; the Gram matrix of a basis is exactly this matrix. Least squares ($A^TAx=A^Tb$) is the normal-equation system for the standard inner product."
+    },
     "vspace": {
         "intuition": "A vector space is any collection of objects that can be added and scaled while behaving like arrows in the plane: no matter how you combine them with these two operations you never leave the collection, and the usual algebraic laws hold. The axioms are exactly the rules needed so that 'linear' reasoning works.",
         "mistakes": ["Checking only closure and forgetting that the zero vector and additive inverses must exist.", "Assuming that a set of 'vectors' with a different addition rule is automatically a vector space: the operations are part of the definition."],
@@ -150,6 +160,33 @@ STATEMENTS: list[tuple[str, str, bool, str, str]] = [
     ("eigen", "Every real square matrix has at least one real eigenvalue.", False, "A rotation of the plane by $90^\\circ$ has characteristic polynomial $\\lambda^2+1$, no real root.", "advanced"),
     ("eigen", "Every square matrix is diagonalizable over $\\mathbb R$.", False, "$\\begin{pmatrix}1&1\\\\0&1\\end{pmatrix}$ has only one independent eigenvector.", "advanced"),
     ("eigen", "If $v$ is an eigenvector of $A$, then so is $5v$.", True, "$A(5v)=5Av=5\\lambda v=\\lambda(5v)$ and $5v\\ne0$.", "beginner"),
+
+    ("inner.def", "The form $\\langle x,y\\rangle=x_1y_1-x_2y_2$ is an inner product on $\\mathbb R^2$.", False, "Positive definiteness fails: $\\langle(1,1),(1,1)\\rangle=0$ although $(1,1)\\ne0$.", "beginner"),
+    ("inner.def", "In every inner product space $\\langle x,0\\rangle=0$ for all $x$.", True, "By linearity $\\langle 0,y\\rangle=\\langle 0\\cdot 0,y\\rangle=0$, and conjugate symmetry gives $\\langle x,0\\rangle=0$.", "beginner"),
+    ("inner.def", "$\\langle f,g\\rangle=\\int_0^1 f(t)g(t)\\,dt$ is an inner product on the space of continuous real functions on $[0,1]$.", True, "It is symmetric and bilinear, and $\\int_0^1 f^2=0$ forces the continuous function $f$ to be $0$.", "intermediate"),
+    ("inner.def", "If $\\langle x,z\\rangle=\\langle y,z\\rangle$ for all $z$ in an inner product space, then $x=y$.", True, "Take $z=x-y$: $\\langle x-y,x-y\\rangle=0$, hence $x-y=0$.", "intermediate"),
+    ("inner.def", "$\\langle A,B\\rangle=\\operatorname{tr}(AB)$ is an inner product on the real $2\\times2$ matrices.", False, "For $A=\\begin{pmatrix}0&1\\\\-1&0\\end{pmatrix}$ we get $\\operatorname{tr}(A^2)=-2<0$. The inner product is $\\operatorname{tr}(B^TA)$.", "advanced"),
+    ("inner.def", "A symmetric matrix $M$ defines an inner product $y^TMx$ on $\\mathbb R^n$ if and only if all entries of $M$ are positive.", False, "The criterion is positive definiteness. $\\begin{pmatrix}2&-1\\\\-1&2\\end{pmatrix}$ is positive definite but has negative entries; $\\begin{pmatrix}1&2\\\\2&1\\end{pmatrix}$ has positive entries but is not positive definite.", "advanced"),
+    ("inner.angle", "If $\\langle x,y\\rangle=0$ in an inner product space, then $x=0$ or $y=0$.", False, "In $\\mathbb R^2$ the non-zero vectors $(1,0)$ and $(0,1)$ are orthogonal.", "beginner"),
+    ("inner.angle", "In a real inner product space the angle between $x\\ne0$ and $-x$ is $\\pi$.", True, "$\\cos\\theta=\\frac{\\langle x,-x\\rangle}{\\|x\\|\\|-x\\|}=-1$.", "beginner"),
+    ("inner.angle", "Pairwise orthogonal non-zero vectors are linearly independent.", True, "If $\\sum c_jx_j=0$, taking the inner product with $x_i$ gives $c_i\\|x_i\\|^2=0$, so $c_i=0$.", "intermediate"),
+    ("inner.angle", "$|\\langle x,y\\rangle|=\\|x\\|\\|y\\|$ holds if and only if $x$ and $y$ are linearly dependent.", True, "This is the equality case of the Cauchy–Schwarz inequality.", "intermediate"),
+    ("inner.angle", "In a real inner product space, $\\|x+y\\|^2=\\|x\\|^2+\\|y\\|^2$ holds if and only if $x\\perp y$.", True, "$\\|x+y\\|^2=\\|x\\|^2+2\\langle x,y\\rangle+\\|y\\|^2$, so equality means $\\langle x,y\\rangle=0$.", "advanced"),
+    ("inner.norm", "The parallelogram law $\\|x+y\\|^2+\\|x-y\\|^2=2\\|x\\|^2+2\\|y\\|^2$ holds in every inner product space.", True, "Expand both squares with the inner product; the mixed terms cancel.", "beginner"),
+    ("inner.norm", "The norm $\\|x\\|_1=|x_1|+|x_2|$ on $\\mathbb R^2$ is induced by an inner product.", False, "For $x=(1,0)$, $y=(0,1)$: $\\|x+y\\|_1^2+\\|x-y\\|_1^2=8\\ne4=2\\|x\\|_1^2+2\\|y\\|_1^2$; the parallelogram law fails.", "intermediate"),
+    ("inner.norm", "Two different inner products on the same vector space can induce the same norm.", False, "The polarization identity recovers $\\langle x,y\\rangle$ from the norm.", "intermediate"),
+    ("inner.norm", "The reverse triangle inequality $\\big|\\|x\\|-\\|y\\|\\big|\\le\\|x-y\\|$ holds for the norm induced by any inner product.", True, "It follows from the triangle inequality: $\\|x\\|\\le\\|x-y\\|+\\|y\\|$ and symmetrically.", "intermediate"),
+    ("inner.norm", "If $\\|x+y\\|=\\|x\\|+\\|y\\|$ for non-zero vectors of a real inner product space, then $y$ is a positive multiple of $x$.", True, "Equality in the triangle inequality forces $\\langle x,y\\rangle=\\|x\\|\\|y\\|$, the equality case of Cauchy–Schwarz with positive sign.", "advanced"),
+    ("inner.contain", "If $v\\in\\operatorname{span}(u_1,\\dots,u_k)$ and $v=\\sum_jc_ju_j$, then $Gc=b$ with $g_{ij}=\\langle u_j,u_i\\rangle$ and $b_i=\\langle v,u_i\\rangle$.", True, "Take the inner product of $v=\\sum_jc_ju_j$ with $u_i$.", "beginner"),
+    ("inner.contain", "If $u_1,\\dots,u_k$ are orthonormal, the coefficients of $v\\in\\operatorname{span}(u_1,\\dots,u_k)$ are $c_i=\\langle v,u_i\\rangle$.", True, "For orthonormal vectors $G=I$, so $c=b$.", "beginner"),
+    ("inner.contain", "If $v\\notin\\operatorname{span}(u_1,\\dots,u_k)$, then the normal equations $Gc=b$ have no solution.", False, "The normal equations are always solvable; the solution gives the vector of the span closest to $v$, and $\\|v\\|^2\\ne b^*c$ shows $v\\notin U$.", "intermediate"),
+    ("inner.contain", "$v\\in\\operatorname{span}(u_1,\\dots,u_k)$ if and only if $\\|v\\|^2=b^*c$ for a solution $c$ of $Gc=b$.", True, "$\\|v-w\\|^2=\\|v\\|^2-b^*c$ for $w=\\sum_jc_ju_j$, and $v\\in U\\iff v=w$.", "advanced"),
+    ("inner.gram", "A Gram matrix of real vectors is always symmetric.", True, "$g_{ij}=\\langle u_j,u_i\\rangle=\\langle u_i,u_j\\rangle=g_{ji}$.", "beginner"),
+    ("inner.gram", "The Gram matrix of $u_1,\\dots,u_k$ is invertible if and only if the vectors are linearly independent.", True, "$c^*Gc=\\|\\sum_jc_ju_j\\|^2$, so $Gc=0$ exactly for coefficient vectors of linear relations.", "intermediate"),
+    ("inner.gram", "A Gram matrix can have a negative determinant.", False, "It is positive semidefinite, so all its eigenvalues are $\\ge0$ and its determinant is $\\ge0$.", "intermediate"),
+    ("inner.gram", "The Gram matrix of vectors is the identity matrix if and only if the vectors are orthonormal.", True, "$g_{ij}=\\delta_{ij}$ is exactly the definition of orthonormality.", "beginner"),
+    ("inner.gram", "For a real $m\\times k$ matrix $A$ with linearly independent columns, $A^TA$ is invertible.", True, "$A^TA$ is the Gram matrix of the columns of $A$.", "intermediate"),
+    ("inner.gram", "The least squares solution of $Ax=b$ satisfies $Ax=b$ exactly whenever the system is solvable.", True, "If $b\\in\\operatorname{im}A$, the closest vector of the image to $b$ is $b$ itself, and the residual is $0$.", "advanced"),
 ]
 
 
@@ -165,77 +202,12 @@ def supplement_for(tags: list[str]) -> list[tuple[str, dict]]:
     return out
 
 
-# Proof tasks with explicit rubrics: (family, prompt, criteria, model proof, difficulty).
-# These are standard textbook results; the rubric makes self-assessment explicit and transparent.
-PROOFS: list[tuple[str, str, list[str], str, str]] = [
-    ("subspace",
-     "Let $U$ and $W$ be subspaces of a vector space $V$. Prove that $U\\cap W$ is a subspace of $V$.",
-     ["Shows that $0\\in U\\cap W$ (so the set is non-empty).",
-      "Takes arbitrary $x,y\\in U\\cap W$ and shows $x+y\\in U\\cap W$, using closure of **both** $U$ and $W$.",
-      "Takes arbitrary $x\\in U\\cap W$ and a scalar $\\lambda$ and shows $\\lambda x\\in U\\cap W$.",
-      "Concludes with the subspace criterion."],
-     "Since $U$ and $W$ are subspaces, $0\\in U$ and $0\\in W$, hence $0\\in U\\cap W$. Let $x,y\\in U\\cap W$. Then $x,y\\in U$ so $x+y\\in U$, and $x,y\\in W$ so $x+y\\in W$; thus $x+y\\in U\\cap W$. For a scalar $\\lambda$: $\\lambda x\\in U$ and $\\lambda x\\in W$, so $\\lambda x\\in U\\cap W$. By the subspace criterion $U\\cap W$ is a subspace.",
-     "intermediate"),
-    ("linmap",
-     "Let $T:V\\to W$ be linear. Prove that $\\ker T$ is a subspace of $V$.",
-     ["Shows $0\\in\\ker T$ using $T(0)=0$.",
-      "Shows closure under addition: $T(x+y)=T(x)+T(y)=0$.",
-      "Shows closure under scalar multiplication: $T(\\lambda x)=\\lambda T(x)=0$.",
-      "States that $\\ker T\\subseteq V$ and applies the subspace criterion."],
-     "$T(0)=T(0\\cdot 0)=0\\cdot T(0)=0$, so $0\\in\\ker T$. If $x,y\\in\\ker T$ then $T(x+y)=T(x)+T(y)=0+0=0$. If $x\\in\\ker T$ and $\\lambda$ is a scalar then $T(\\lambda x)=\\lambda T(x)=0$. Hence $\\ker T$ is a subspace of $V$.",
-     "intermediate"),
-    ("linmap",
-     "Prove: a linear map $T:V\\to W$ is injective if and only if $\\ker T=\\{0\\}$.",
-     ["Proves the direction injective $\\Rightarrow\\ker T=\\{0\\}$ (using $T(0)=0$).",
-      "Proves the direction $\\ker T=\\{0\\}\\Rightarrow$ injective by considering $T(x)=T(y)$.",
-      "Uses linearity to rewrite $T(x)-T(y)=T(x-y)$.",
-      "Handles both directions explicitly."],
-     "($\\Rightarrow$) If $T$ is injective and $x\\in\\ker T$ then $T(x)=0=T(0)$, so $x=0$. ($\\Leftarrow$) Suppose $\\ker T=\\{0\\}$ and $T(x)=T(y)$. Then $T(x-y)=T(x)-T(y)=0$, so $x-y\\in\\ker T=\\{0\\}$, i.e. $x=y$.",
-     "advanced"),
-    ("eigen",
-     "Let $\\lambda$ be an eigenvalue of a square matrix $A$ with eigenvector $v$. Prove that $\\lambda^2$ is an eigenvalue of $A^2$.",
-     ["Starts from $Av=\\lambda v$ with $v\\ne0$.",
-      "Applies $A$ once more and uses linearity: $A^2v=A(\\lambda v)=\\lambda Av$.",
-      "Substitutes $Av=\\lambda v$ again to get $A^2v=\\lambda^2v$.",
-      "Notes that the same non-zero $v$ shows that $\\lambda^2$ is an eigenvalue."],
-     "$A^2v=A(Av)=A(\\lambda v)=\\lambda(Av)=\\lambda(\\lambda v)=\\lambda^2v$ and $v\\ne0$, so $\\lambda^2$ is an eigenvalue of $A^2$ with eigenvector $v$.",
-     "intermediate"),
-    ("eigen",
-     "Prove that eigenvectors $v_1,v_2$ belonging to two *distinct* eigenvalues $\\lambda_1\\ne\\lambda_2$ of $A$ are linearly independent.",
-     ["Assumes $c_1v_1+c_2v_2=0$ and applies $A$ to it.",
-      "Obtains a second relation $c_1\\lambda_1v_1+c_2\\lambda_2v_2=0$ and eliminates one term (e.g. subtract $\\lambda_1\\times$ the first).",
-      "Derives $c_2(\\lambda_2-\\lambda_1)v_2=0$ and uses $v_2\\neq0$ and $\\lambda_1\\ne\\lambda_2$ to get $c_2=0$.",
-      "Concludes $c_1=0$ as well (using $v_1\\ne0$)."],
-     "Suppose $c_1v_1+c_2v_2=0$. Applying $A$ gives $c_1\\lambda_1v_1+c_2\\lambda_2v_2=0$. Subtracting $\\lambda_1$ times the first equation: $c_2(\\lambda_2-\\lambda_1)v_2=0$. Since $v_2\\ne0$ and $\\lambda_2\\ne\\lambda_1$, $c_2=0$. Then $c_1v_1=0$ and $v_1\\ne0$ give $c_1=0$. So only the trivial combination vanishes.",
-     "advanced"),
-    ("det",
-     "Let $A$ be an invertible $n\\times n$ matrix. Prove that $\\det(A^{-1})=\\dfrac{1}{\\det A}$.",
-     ["Starts from $AA^{-1}=I$.",
-      "Applies the product rule $\\det(AB)=\\det A\\det B$.",
-      "Uses $\\det I=1$.",
-      "Divides, noting $\\det A\\neq0$ because $A$ is invertible."],
-     "From $AA^{-1}=I$: $\\det A\\cdot\\det(A^{-1})=\\det I=1$. In particular $\\det A\\ne0$ and $\\det(A^{-1})=1/\\det A$.",
-     "intermediate"),
-    ("indep",
-     "Prove: if $v_1,\\dots,v_k$ are linearly independent, then so is every sub-list $v_1,\\dots,v_m$ with $m\\le k$.",
-     ["Assumes a relation $c_1v_1+\\dots+c_mv_m=0$ among the sub-list.",
-      "Extends it to the full list by choosing $c_{m+1}=\\dots=c_k=0$.",
-      "Applies independence of the whole list to conclude all $c_i=0$.",
-      "States the conclusion for the sub-list."],
-     "Suppose $c_1v_1+\\dots+c_mv_m=0$. Setting $c_{m+1}=\\dots=c_k=0$ gives $c_1v_1+\\dots+c_kv_k=0$. By independence all $c_i=0$, in particular $c_1=\\dots=c_m=0$.",
-     "intermediate"),
-    ("inverse",
-     "Prove that if $A$ and $B$ are invertible $n\\times n$ matrices then $AB$ is invertible with $(AB)^{-1}=B^{-1}A^{-1}$.",
-     ["Proposes the candidate $B^{-1}A^{-1}$ (with the order reversed).",
-      "Computes $(AB)(B^{-1}A^{-1})=A(BB^{-1})A^{-1}=I$ using associativity.",
-      "Computes $(B^{-1}A^{-1})(AB)=I$ as well.",
-      "Concludes by the definition of the inverse."],
-     "$(AB)(B^{-1}A^{-1})=A(BB^{-1})A^{-1}=AA^{-1}=I$ and $(B^{-1}A^{-1})(AB)=B^{-1}(A^{-1}A)B=B^{-1}B=I$. Hence $AB$ is invertible with inverse $B^{-1}A^{-1}$.",
-     "intermediate"),
-]
 
 # Short, standard procedures shown on the chapter summary sheet (supplementary).
 ALGORITHMS: dict[str, list[str]] = {
+    "inner": ["Gram matrix of $u_1,\\dots,u_k$: $g_{ij}=\\langle u_j,u_i\\rangle$; right-hand side $b_i=\\langle v,u_i\\rangle$; solve $Gc=b$.",
+              "$v\\in\\operatorname{span}(u_1,\\dots,u_k)$ $\\iff$ $\\|v\\|^2=b^*c$; then $v=\\sum_jc_ju_j$, uniquely iff $\\det G\\ne0$.",
+              "Angle: $\\cos\\theta=\\langle x,y\\rangle/(\\|x\\|\\|y\\|)$; parallelogram law and polarization connect norms and inner products."],
     "det": ["Cofactor expansion along a row/column with the most zeros; signs follow the checkerboard $(-1)^{i+j}$.",
             "Row reduction: track swaps (sign changes) and scalings; the determinant of a triangular matrix is the product of its diagonal."],
     "inverse": ["Gauss–Jordan: row-reduce $(A\\mid I)$ to $(I\\mid A^{-1})$; if a zero row appears, $A$ is not invertible.",

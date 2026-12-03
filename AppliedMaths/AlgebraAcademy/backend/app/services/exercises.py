@@ -58,7 +58,7 @@ def submit(db: sqlite3.Connection, user_id: int, exercise_id: int, submission: d
     else:
         events = gm.finalize(db, user_id, before)
     out = {"result": g.as_dict(), "events": events, "mastery": mastery.topic_stats(db, user_id, row["topic_id"])}
-    if not g.correct or q["type"] == "proof":
+    if not g.correct:
         out["solution"] = solution_payload(q)
     else:
         out["solution"] = {"explanation": q.get("explanation", ""), "answer": None, "source_reference": q.get("source_reference")}
