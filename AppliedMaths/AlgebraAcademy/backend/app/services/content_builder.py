@@ -30,6 +30,12 @@ def _match(text: str) -> list[str]:
     for pattern, tag in concept_bank.TAG_KEYWORDS:
         if re.search(pattern, text, re.IGNORECASE) and tag not in found:
             found.append(tag)
+    new = [t for t in found if t.split(".")[0] in concept_bank.MIDTERM_FAMILIES]
+    if new:  # midterm topics (metrics, SVD, ...) mention norms, bases, ranks...: keep only their own tags
+        for fam in concept_bank.MIDTERM_FAMILIES:  # "<family>.def" is the fallback when nothing more specific is found
+            if f"{fam}.def" in new and len([t for t in new if t.startswith(fam + ".")]) > 1:
+                new.remove(f"{fam}.def")
+        return new[:4]
     # drop a generic tag when a specific one of the same family is present
     found = [t for t in found if not (("." not in t) and any(o.startswith(t + ".") for o in found))]
     if "similar" in found:  # similarity is about "the same linear map in another basis": no linearity/kernel or plain coordinate exercises

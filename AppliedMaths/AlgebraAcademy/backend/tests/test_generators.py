@@ -61,7 +61,7 @@ def test_every_topic_family_has_generators():
     for tag in ["det", "inverse", "rank", "indep", "span", "basis", "subspace", "linmap", "lincomb", "vspace",
                 "eigen.char_poly", "eigen.eigenvalues", "eigen.eigenvector", "eigen.multiplicity", "eigen.diagonalizable",
                 "basis.coordinates", "similar",
-                "inner.def", "inner.angle", "inner.norm", "inner.contain", "inner.gram"]:
+                "inner.def", "inner.angle", "inner.pythagoras", "inner.norm", "inner.contain", "inner.gram"]:
         assert gen.generators_for_tags([tag]), tag
         for diff in ("beginner", "intermediate", "advanced"):
             q = gen.generate_for_tags([tag], diff, seed=5)
@@ -83,6 +83,7 @@ def test_inner_product_topics_alternate_theory_and_guided_practice():
     from app.services import content_builder as cb
     for title, tag in [("Inner product spaces: definition and basic properties", "inner.def"),
                        ("Norm, angle and orthogonality", "inner.angle"),
+                       ("The Pythagorean theorem", "inner.pythagoras"),
                        ("The induced norm and its properties", "inner.norm"),
                        ("The containment problem and the representation problem", "inner.contain"),
                        ("The Gram matrix and the Gaussian normal equations", "inner.gram")]:
@@ -102,3 +103,32 @@ def test_instantiate_roundtrip_guided_inner_product():
     q = gen.generate_guided(["inner.gram", "inner.def"], 7)
     assert q["meta"]["generator"] == "guided.inner.gram"
     assert gen.instantiate(q["meta"])["fingerprint"] == q["fingerprint"]
+
+
+MIDTERM_LEAF_TAGS = ["pd.def", "pd.inner", "norm.p", "norm.expand", "norm.matrix", "metric.def", "metric.new", "metric.equiv",
+                     "metric.cauchy", "gs.process", "gs.orth", "gs.qr", "spec.decomp", "svd.decomp", "svd.pinv", "svd.apply",
+                     "svd.iter", "prob.space", "prob.cond", "prob.bayes"]
+
+
+@pytest.mark.parametrize("tag", MIDTERM_LEAF_TAGS)
+def test_midterm_topics_have_generators_at_every_difficulty(tag):
+    assert len(gen.generators_for_tags([tag])) >= 3
+    for difficulty in ("beginner", "intermediate", "advanced"):
+        for seed in (1, 2, 3):
+            q = gen.generate_for_tags([tag], difficulty, seed)
+            assert q is not None, (tag, difficulty)
+            assert grade(q, reference_submission(q)).correct
+
+
+@pytest.mark.parametrize("title,tag", [
+    ("Operator norms and matrix norms", "norm.matrix"),
+    ("The Moore–Penrose pseudoinverse", "svd.pinv"),
+    ("Law of total probability and Bayes' theorem", "prob.bayes"),
+    ("Equivalent metrics", "metric.equiv"),
+    ("Tests for positive definiteness", "pd.def"),
+    ("The Gram–Schmidt process", "gs.process"),
+    ("Spectral decomposition of symmetric matrices", "spec.decomp"),
+])
+def test_midterm_section_titles_get_their_tag(title, tag):
+    from app.services import content_builder as cb
+    assert cb.assign_tags("Chapter", title, [])[0] == tag

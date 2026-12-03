@@ -1,0 +1,44 @@
+Lecture 7
+
+    Applications of linear maps and matrix functions
+    Similarity of linear maps
+        Basis transformation and similar linear maps
+        Similarity of square matrices
+    Eigenvalues and eigenvectors of similar matrices
+    Diagonalizable matrices
+
+Lecture 8
+
+    Inner product spaces
+        Definitions, basic properties
+        Connection to norms and angles of vectors
+    Induced norm and its properties
+    Containment problem and representation problem in inner product spaces
+        Gram matrix, Gaussian normal equations
+
+Lecture 9
+
+    Orthogonality (vector-vector, vector-subspace), basic properties
+    Pythagorean theorem
+    Orthogonal and orthonormal systems
+        Solution of the Gaussian normal equations in orthogonal systems
+    Orthogonal decomposition of a vector w.r.t. a subspace
+        Consequences (orthogonal projection, relationships between norms, Cauchy inequality, triangle inequality)
+
+Lecture 10
+
+    Contruction of an orthogonal basis from generating vectors, the Gram-Schmidt process
+    Important matrix decompositions in the finite dimensional case
+        QR decomposition
+        Spectral decomposition
+
+Lecture 11
+
+    Matrix decompositions (cont'd)
+        Singular Value Decomposition
+        Moore-Penrose Inverse
+    Applications
+        Robust solutions to systems of linear equations
+        Matrix approximation, iterative solutions to linear equations
+        Principal Component Analysis (PCA)
+        Rank-1 methods, low-rank approximations

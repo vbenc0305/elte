@@ -1052,7 +1052,7 @@ def inner_angle_cosine(rng, difficulty):
         explanation=f"$\\langle x,y\\rangle={x.dot(y)}$, $\\|x\\|={nx}$, $\\|y\\|={ny}$, so $\\cos\\theta={T(val)}$.")
 
 
-@register("inner.angle.pythagoras", ["inner.angle"], ("intermediate",))
+@register("inner.angle.pythagoras", ["inner.angle", "inner.pythagoras"], ("beginner", "intermediate"))
 def inner_angle_pythagoras(rng, difficulty):
     a, b = rng.randint(1, 6), rng.randint(1, 6)
     al, be = rng.choice([1, 2, 3]) * rng.choice([-1, 1]), rng.choice([1, 2, 3]) * rng.choice([-1, 1])
@@ -1062,6 +1062,19 @@ def inner_angle_pythagoras(rng, difficulty):
         val, skill="inner.angle.pythagoras", difficulty=difficulty,
         hints=["Expand $\\langle \\alpha x+\\beta y,\\alpha x+\\beta y\\rangle$; the mixed terms contain $\\langle x,y\\rangle=0$."],
         explanation=f"By Pythagoras, $\\|\\alpha x+\\beta y\\|^2=\\alpha^2\\|x\\|^2+\\beta^2\\|y\\|^2={al ** 2}\\cdot{a ** 2}+{be ** 2}\\cdot{b ** 2}={val}$.")
+
+
+@register("inner.pythagoras.multi", ["inner.pythagoras"], ("intermediate", "advanced"))
+def inner_pythagoras_multi(rng, difficulty):
+    a, b, c = rng.randint(1, 5), rng.randint(1, 5), rng.randint(1, 5)
+    al, be, ga = rng.choice([1, 2, 3]), rng.choice([1, 2, 3]), rng.choice([1, 2, 3])
+    val = (al * a) ** 2 + (be * b) ** 2 + (ga * c) ** 2
+    lin = _lin(al, be) + (f" + {ga}z" if ga > 1 else " + z")
+    return num_question(
+        f"In an inner product space let $x,y,z$ be pairwise orthogonal with $\\|x\\|={a}$, $\\|y\\|={b}$ and $\\|z\\|={c}$. Find $\\|{lin}\\|^2$.",
+        val, skill="inner.pythagoras.multi", difficulty=difficulty,
+        hints=["For pairwise orthogonal vectors, the squared norm of a sum is the sum of squared norms."],
+        explanation=f"By Pythagoras for pairwise orthogonal vectors, $\\|{lin}\\|^2={al}^2\\|x\\|^2+{be}^2\\|y\\|^2+{ga}^2\\|z\\|^2={al**2}\\cdot{a**2}+{be**2}\\cdot{b**2}+{ga**2}\\cdot{c**2}={val}$.")
 
 
 @register("inner.angle.projection", ["inner.angle"], ("advanced",))
@@ -1651,8 +1664,47 @@ def guided_inner_gram(rng):
                    steps, "guided.inner.gram", "beginner", f"$c={mtex(c)}$, minimal squared error ${T(err)}$.")
 
 
+def guided_inner_pythagoras(rng):
+    a, b = rng.randint(2, 6), rng.randint(2, 6)
+    al, be = rng.choice([1, 2, 3]) * rng.choice([-1, 1]), rng.choice([1, 2, 3]) * rng.choice([-1, 1])
+    val = al ** 2 * a ** 2 + be ** 2 * b ** 2
+    lin = _lin(al, be)
+    steps = [
+        _stage(rng, 1, "u", "What is given and what do you have to find?",
+               f"Given $x\\perp y$, $\\|x\\|={a}$, $\\|y\\|={b}$; find the squared length $\\|{lin}\\|^2$.",
+               ["The coordinates of $x$ and $y$.", "The determinant of $x$ and $y$.", "The angle between $x+y$ and $x-y$."],
+               "We are given orthogonality and individual norms, and asked for the norm of a linear combination.", "Read the given assumptions."),
+        _stage(rng, 2, "c", "Which property simplifies $\\|\\alpha x+\\beta y\\|^2$ when $x\\perp y$?",
+               "The Pythagorean theorem: $\\|\\alpha x+\\beta y\\|^2=\\alpha^2\\|x\\|^2+\\beta^2\\|y\\|^2$ because $\\langle x,y\\rangle=0$.",
+               ["The triangle inequality: $\\|\\alpha x+\\beta y\\| = |\\alpha|\\|x\\| + |\\beta|\\|y\\|$.",
+                "The parallelogram law: $\\|x+y\\|^2+\\|x-y\\|^2 = 2\\|x\\|^2+2\\|y\\|^2$.",
+                "Cauchy–Schwarz: $|\\langle x,y\\rangle| \\le \\|x\\|\\|y\\|$."],
+               "In $\\|\\alpha x+\\beta y\\|^2=\\alpha^2\\|x\\|^2+2\\alpha\\beta\\langle x,y\\rangle+\\beta^2\\|y\\|^2$, the mixed term vanishes by orthogonality.",
+               "Think of the expansion $\\langle \\alpha x+\\beta y,\\alpha x+\\beta y\\rangle$."),
+        _stage(rng, 3, "m", "How is the value calculated from the given lengths?",
+               f"Compute $({al})^2\\cdot{a}^2+({be})^2\\cdot{b}^2={al**2}\\cdot{a**2}+{be**2}\\cdot{b**2}$.",
+               [f"Compute $({al}\\cdot{a}+{be}\\cdot{b})^2$.",
+                f"Compute ${al}\\cdot{a}^2+{be}\\cdot{b}^2$.",
+                f"Compute $\\sqrt{{{a}^2+{b}^2}}$."],
+               "Square the scalar coefficients and the norms separately, then sum.", "Apply the formula from step 2."),
+        num_question(f"In a real inner product space let $x\\perp y$, $\\|x\\|={a}$ and $\\|y\\|={b}$. Find $\\|{lin}\\|^2$.", val,
+                     skill="guided", difficulty="beginner",
+                     hints=[f"$\\|{lin}\\|^2={al**2}\\|x\\|^2+{be**2}\\|y\\|^2$."],
+                     explanation=f"$\\|{lin}\\|^2={al**2}\\cdot{a**2}+{be**2}\\cdot{b**2}={al**2*a**2}+{be**2*b**2}={val}$."),
+        _stage(rng, 5, "i", "Over $\\mathbb R$, if $\\|u+v\\|^2=\\|u\\|^2+\\|v\\|^2$ holds for two vectors, what does the converse of Pythagoras state?",
+               "$u\\perp v$ (the vectors are orthogonal because $\\langle u,v\\rangle=0$).",
+               ["The vectors $u$ and $v$ must be linearly dependent.",
+                "At least one of $u$ or $v$ must be zero.",
+                "Nothing, the converse fails in all real spaces."],
+               "Over $\\mathbb R$, $\\|u+v\\|^2-\\|u\\|^2-\\|v\\|^2=2\\langle u,v\\rangle=0$, so $u\\perp v$. (Over $\\mathbb C$, only $\\operatorname{Re}\\langle u,v\\rangle=0$.)",
+               "Recall Theorem 3 (Converse of Pythagoras)."),
+    ]
+    return _guided(f"**Guided problem.** In a real inner product space let $x\\perp y$, $\\|x\\|={a}$ and $\\|y\\|={b}$. Find $\\|{lin}\\|^2$ and interpret the Pythagorean relation.",
+                   steps, "guided.inner.pythagoras", "beginner", f"$\\|{lin}\\|^2={val}$.")
+
+
 GUIDED = {"det": guided_det, "inverse": guided_inverse, "eigen": guided_eigen, "indep": guided_independence, "rank": guided_rank,
-          "inner.def": guided_inner_def, "inner.angle": guided_inner_angle, "inner.norm": guided_inner_norm,
+          "inner.def": guided_inner_def, "inner.angle": guided_inner_angle, "inner.pythagoras": guided_inner_pythagoras, "inner.norm": guided_inner_norm,
           "inner.contain": guided_inner_contain, "inner.gram": guided_inner_gram}
 
 
@@ -1729,3 +1781,5 @@ def instantiate(meta: dict) -> dict | None:
     return generate(key, meta.get("difficulty", GENERATORS[key].difficulties[0]), meta["seed"])
 
 
+
+from . import generators_midterm  # noqa: E402,F401
