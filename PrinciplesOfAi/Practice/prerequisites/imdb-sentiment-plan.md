@@ -5,7 +5,7 @@
 **Goal:** One Jupyter notebook (`IMDB_Sentiment_Analysis.ipynb`) solving binary sentiment classification (positive/negative) on the Kaggle "IMDB Dataset of 50K Movie Reviews" (`IMDB Dataset.csv`, columns `review`, `sentiment`). The notebook follows the assignment steps: choose dataset → open → explore → train → test. It compares several models. It must be submitted **with all cell outputs already executed**.
 
 **Approach:**
-- Run on Google Colab (GPU), mounting Google Drive for the CSV, same pattern as [`11.2 Solution - Newsgroup.ipynb`](11.2%20Solution%20-%20Newsgroup.ipynb) (`drive.mount`, `data_path = "drive/MyDrive/..."`, `pd.read_json/read_csv`).
+- Run on Google Colab (GPU). The CSV is downloaded inside the notebook with `kagglehub.dataset_download("lakshmi25npathi/imdb-dataset-of-50k-movie-reviews")` (public dataset, works without Kaggle credentials; verified locally). No Google Drive is used.
 - Models compared on the same train/val/test split:
   1. Baseline: TF-IDF + Logistic Regression (scikit-learn).
   2. Neural network 1: Keras `TextVectorization`/`Tokenizer` + `Embedding` + `Bidirectional LSTM` (the "NN of choice").
@@ -17,22 +17,22 @@
 
 **Conventions found in repo:** course notebooks use Keras (`tensorflow.keras...Tokenizer`, `pad_sequences`), pandas, `sklearn.model_selection.train_test_split`, `Counter`, `## ` markdown section headings, and Colab (T4 GPU) metadata. Environment in [`pixi.toml`](pixi.toml): Python 3.12, TF >= 2.18, scikit-learn, nltk, pandas, matplotlib. EDA reference: [`10_01.Basics of NNs in TensorFlow.ipynb`](10_01.Basics%20of%20NNs%20in%20TensorFlow.ipynb) (head, class counts, distributions, plots).
 
-**Important constraint:** Outputs must be present in the saved `.ipynb`. The notebook must therefore be executed end-to-end (on Colab by the user, or locally via `jupyter nbconvert --execute` if the agent can run it) and re-checked before submission. The CSV must be downloaded from Kaggle by the user and placed in Drive; the agent cannot download it.
+**Important constraint:** Outputs must be present in the saved `.ipynb`. The notebook must therefore be executed end-to-end (on Colab by the user, or locally via `jupyter nbconvert --execute` if the agent can run it) and re-checked before submission. The CSV is downloaded by the notebook itself via `kagglehub`.
 
 ---
 
 ## Sub-Tasks
 
 ### 1. Notebook skeleton, setup and data loading
-- **Intent:** Create the notebook with title/intro, imports, Colab/Drive setup and loading of the CSV.
+- **Intent:** Create the notebook with title/intro, imports, Colab setup, Kaggle download and loading of the CSV.
 - **Expected Outcomes:** Notebook opens; the dataset loads into a DataFrame; `head()`, shape and dtypes are displayed; reproducible random seeds set.
 - **Todo List:**
   1. Markdown intro: problem statement, dataset source/link, plan of experiments.
   2. Imports (numpy, pandas, matplotlib, sklearn, tensorflow/keras, re, Counter) and seed setting.
-  3. Drive mount cell with an editable `data_path` (comment like in 11.2), GPU availability check (`tf.config.list_physical_devices`).
+  3. `kagglehub` download cell setting `data_path`, GPU availability check (`tf.config.list_physical_devices`).
   4. `pd.read_csv`, show `head()`, `shape`, `info()`, null/duplicate check.
-- **Relevant Context:** [`11.2 Solution - Newsgroup.ipynb`](11.2%20Solution%20-%20Newsgroup.ipynb) loading cells; [`pixi.toml`](pixi.toml).
-- **Status:** [ ] pending
+- **Relevant Context:** [`11.2 Solution - Newsgroup.ipynb`](11.2%20Solution%20-%20Newsgroup.ipynb) loading cells; [`pixi.toml`](pixi.toml); DataFrame variable `df`, column names `review` and `sentiment`, global seed variable `SEED = 42`, dataset file path variable `data_path` (from `kagglehub.dataset_download`, joined with `IMDB Dataset.csv`).
+- **Status:** [x] done
 
 ### 2. Exploratory data analysis
 - **Intent:** Understand the data before modeling (as in lecture 10.01).
@@ -43,8 +43,13 @@
   3. Most frequent words per class (after simple stopword removal) and top bigrams optionally; optional word cloud-free bar charts.
   4. Show a few example positive/negative reviews; note HTML tags (`<br />`), punctuation, mixed casing.
   5. Duplicates findings and their handling decision.
-- **Relevant Context:** [`10_01.Basics of NNs in TensorFlow.ipynb`](10_01.Basics%20of%20NNs%20in%20TensorFlow.ipynb) for EDA style.
-- **Status:** [ ] pending
+- **Relevant Context:** [`10_01.Basics of NNs in TensorFlow.ipynb`](10_01.Basics%20of%20NNs%20in%20TensorFlow.ipynb) for EDA style. EDA findings and context for downstream tasks:
+  - **Class Balance:** Exactly 25,000 positive and 25,000 negative reviews (50.0% / 50.0%). Baseline accuracy for random guessing is 50.0%.
+  - **Lengths & Max Sequence Length:** Right-skewed distribution; median = 173 words (970 chars), mean = 231.2 words (1,309.4 chars), 75th percentile = 280 words, 90th percentile = 451 words, 95th percentile = 590 words, 99th percentile = 908 words, max = 2,470 words. Recommended sequence length for Bi-LSTM is `max_len = 250`–`500` tokens.
+  - **New DataFrame Columns Added:** `char_count` (character count) and `word_count` (token count).
+  - **Text Artifacts:** 29,200 reviews (58.40%) contain `<br />` HTML tags (201,948 total occurrences), and 38.26% contain ALL-CAPS words. Sub-task 3 should strip HTML tags and convert text to lowercase.
+  - **Duplicates Decision:** 418 duplicate rows (0.84%) detected with 0 conflicting sentiment labels. Decision: drop duplicates (`df.drop_duplicates()`) at the start of Sub-task 3 before stratified splitting, yielding 49,582 unique reviews without data leakage across train/val/test splits.
+- **Status:** [x] done
 
 ### 3. Preprocessing and data splitting
 - **Intent:** Clean text and build consistent train/validation/test sets used by every model.
@@ -105,7 +110,7 @@
 - **Expected Outcomes:** Notebook with outputs for every code cell, sequential execution counts, no errors; file ready for upload.
 - **Todo List:**
   1. Agent sanity-checks the notebook JSON/cells for syntax and consistency (and, if a local environment and CSV are available, runs it with `jupyter nbconvert --execute`).
-  2. User uploads CSV to Drive, runs "Restart and run all" on Colab (GPU), then downloads via File → Download .ipynb.
+  2. User runs "Restart and run all" on Colab (GPU), then downloads via File → Download .ipynb.
   3. Verify outputs are present, filename/paths are sensible, and markdown explanations are complete for the oral presentation.
 - **Relevant Context:** Assignment requires executed outputs; presentation in week 12 (9 pts) or week 13 (6 pts).
 - **Status:** [ ] pending
