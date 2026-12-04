@@ -60,7 +60,39 @@
   3. Stratified `train_test_split` with fixed seed, creating train/val/test.
   4. Show before/after cleaning examples.
 - **Relevant Context:** `train_test_split` usage in 11.2 notebook.
-- **Status:** [ ] pending
+- **Status:** [x] done
+
+#### Sub-task 3 Outcomes (for context in Sub-tasks 4–8)
+
+**Notebook section:** `## 6. Preprocessing & Data Splitting` (cells 28–39, notebook index 27–38).
+
+**Cleaning pipeline (`clean_text` function in cell 33):**
+- Strip HTML tags with `re.compile(r"<[^>]+>")`.
+- Lowercase all text.
+- Remove non-alphabetic characters with `re.compile(r"[^a-z\s]")`.
+- Collapse whitespace.
+- Stored in new column `df["review_clean"]`.
+
+**Duplicate handling:** `df.drop_duplicates()` applied before split → **49,582 unique reviews**.
+
+**Label encoding:** `df["label"] = (df["sentiment"] == "positive").astype(int)` → `positive=1, negative=0`. Post-dedup counts: pos=24,884 (50.2 %), neg=24,698 (49.8 %).
+
+**Stratified split (80/10/10, `SEED=42`):**
+
+| Variable   | Rows   | % total | Positive | Negative |
+|------------|--------|---------|----------|----------|
+| `X_train`  | 39,665 | 80.0 %  | 19,907 (50.2 %) | 19,758 (49.8 %) |
+| `X_val`    |  4,958 | 10.0 %  |  2,488 (50.2 %) |  2,470 (49.8 %) |
+| `X_test`   |  4,959 | 10.0 %  |  2,489 (50.2 %) |  2,470 (49.8 %) |
+
+**Available variables for downstream cells:** `X_train`, `X_val`, `X_test`, `y_train`, `y_val`, `y_test` (all `np.ndarray`), `df["review_clean"]`, `df["label"]`.
+
+**Post-cleaning word-count stats on `X_train`:** median=176, mean=234.6, 95th pct=598, max=2,494 words.
+
+**Recommended hyperparameter hints for Sub-tasks 4–6:**
+- `max_len` (LSTM padding/truncation): **500** tokens (covers >95 % of training reviews).
+- `vocab_size` / `max_features`: start at **20,000–30,000**; tune on validation set.
+- TF-IDF ngram range: `(1, 2)` (unigrams + bigrams); `max_features=30000`.
 
 ### 4. Baseline model: TF-IDF + Logistic Regression
 - **Intent:** Provide a strong classical baseline to compare neural models against.
