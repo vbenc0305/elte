@@ -110,8 +110,8 @@ def extract_features(
                 h, w = full_img_rgb.shape[:2]
 
                 # Bounding box crop
-                box = clip_bbox((row.x1, row.y1, row.x2, row.y2), (h, w))
-                crop = crop_with_padding(full_img_rgb, box)
+                box = clip_bbox((row.x1, row.y1, row.x2, row.y2), h, w)
+                crop, _ = crop_with_padding(full_img_rgb, box)
                 face_crop_pil = Image.fromarray(crop)
                 scene_pil = Image.fromarray(full_img_rgb)
 
@@ -135,7 +135,8 @@ def extract_features(
 
             # 3. Scene CLIP forward
             clip_inputs = clip_proc(images=batch_scene_imgs, return_tensors="pt").to(dev)
-            s_emb = clip_model.get_image_features(**clip_inputs).cpu().numpy()
+            pooled = clip_model.vision_model(pixel_values=clip_inputs["pixel_values"]).pooler_output
+            s_emb = clip_model.visual_projection(pooled).cpu().numpy()
 
             # Store in pre-allocated arrays
             end_idx = min(i + batch_size, n)
@@ -145,7 +146,7 @@ def extract_features(
 
             for j, row in enumerate(batch_df.itertuples()):
                 idx = i + j
-                cats_mat[idx] = encode_categories(row.categories if isinstance(row.categories, list) else [])
+                cats_mat[idx] = encode_categories(list(row.categories))
                 vad_mat[idx] = [
                     float(getattr(row, "valence", 5.0) or 5.0),
                     float(getattr(row, "arousal", 5.0) or 5.0),

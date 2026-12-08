@@ -18,6 +18,8 @@ class QwenVLCaptioner:
         import torch
         from transformers import AutoProcessor, Qwen2VLForConditionalGeneration
 
+        if not torch.cuda.is_available():
+            raise RuntimeError("No CUDA GPU: in Colab use Runtime -> Change runtime type -> T4 GPU, then restart.")
         self.model_id = model_id
         self.processor = AutoProcessor.from_pretrained(model_id)
         self.model = Qwen2VLForConditionalGeneration.from_pretrained(
