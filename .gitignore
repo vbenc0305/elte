@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+dist/
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.log
+log*.txt
+.bob/
+ComputationalLinguistics/course_files_export/
