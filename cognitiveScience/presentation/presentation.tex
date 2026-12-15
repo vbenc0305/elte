@@ -65,23 +65,23 @@
 
 % 3 ------------------------------------------------------------
 \begin{frame}{Data}
-  \vspace{4pt}
+  \vspace{16pt}
   \centering
-  \begin{tikzpicture}
-    \node[anchor=north west, align=left] at (0,0)
-      {{\fontsize{34}{36}\selectfont\bfseries\color{teal}4,000}\\[-4pt]{\large persons}};
-    \node[anchor=north west, align=left] at (3.9,0)
-      {{\fontsize{34}{36}\selectfont\bfseries\color{teal}26}\\[-4pt]{\large emotions}};
-    \node[anchor=north west, align=left] at (7.8,0)
-      {{\fontsize{34}{36}\selectfont\bfseries\color{teal}3}\\[-4pt]{\large VAD scales}};
-    \node[anchor=north west, align=left] at (11.7,0)
-      {{\fontsize{34}{36}\selectfont\bfseries\color{teal}3,010}\\[-4pt]{\large images}};
-  \end{tikzpicture}
+  \begin{columns}[c]
+    \column{0.25\textwidth}\centering
+    {\LARGE\bfseries\color{teal}4,000}\par{\normalsize persons}
+    \column{0.25\textwidth}\centering
+    {\LARGE\bfseries\color{teal}26}\par{\normalsize emotion categories}
+    \column{0.25\textwidth}\centering
+    {\LARGE\bfseries\color{teal}3}\par{\normalsize VAD scales}
+    \column{0.25\textwidth}\centering
+    {\LARGE\bfseries\color{teal}3,010}\par{\normalsize unique images}
+  \end{columns}
 
-  \vspace{28pt}
-  {\large\textbf{EMOTIC} \quad images only \quad|\quad stratified subset \quad|\quad image-disjoint split}
+  \vspace{22pt}
+  {\normalsize\textbf{EMOTIC} \quad images only \quad|\quad stratified subset \quad|\quad image-disjoint split}
 
-  \vspace{14pt}
+  \vspace{18pt}
   \begin{tikzpicture}
     \fill[teal]   (0,0)    rectangle (8.406,0.9);
     \fill[orange] (8.406,0) rectangle (10.212,0.9);
@@ -131,62 +131,64 @@
 \end{frame}
 
 % 5 ------------------------------------------------------------
-\begin{frame}{Result: context helps}
-  \centering
+\begin{frame}{Fusion models: M3, M4, M5}
+  \vspace{20pt}
   \begin{columns}[T]
-    \column{0.49\textwidth}
+    \column{0.33\textwidth}
     \centering
-    {\bfseries mAP (test)}\\[2pt]
-    \begin{tikzpicture}
-      \begin{axis}[ybar, width=\textwidth, height=0.5\textheight,
-          symbolic x coords={M1,M3,M4,M5}, xtick=data, ymin=0, ymax=0.40, bar width=22pt,
-          ymajorgrids=true, grid style={color=sand}, enlarge x limits=0.18,
-          nodes near coords, nodes near coords style={font=\footnotesize\bfseries, yshift=1pt, color=navy},
-          every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=2}]
-        \addplot+[bar shift=0pt, fill=grey, draw=none, error bars/.cd, y dir=both, y explicit,
-                  error bar style={color=navy}]
-          coordinates {(M1,0.251) +- (0,0.006)};
-        \addplot+[bar shift=0pt, fill=teal, draw=none, error bars/.cd, y dir=both, y explicit,
-                  error bar style={color=navy}]
-          coordinates {(M3,0.331) +- (0,0.018) (M4,0.322) +- (0,0.010) (M5,0.341) +- (0,0.009)};
-        \draw[dashed, orange, thick] (rel axis cs:0,0.325) -- (rel axis cs:1,0.325);
-      \end{axis}
-    \end{tikzpicture}
+    {\large\bfseries\color{teal}M3}\par\vspace{6pt}
+    {\large Late Fusion}\par\vspace{10pt}
+    {\color{grey}Concatenate face, caption\\and scene embeddings,\\then feed through an MLP.}
 
-    \column{0.49\textwidth}
+    \column{0.33\textwidth}
     \centering
-    {\bfseries VAD agreement, CCC (test)}\\[2pt]
-    \begin{tikzpicture}
-      \begin{axis}[ybar, width=\textwidth, height=0.5\textheight,
-          symbolic x coords={M1,M3,M4,M5}, xtick=data, ymin=0, ymax=0.50, bar width=22pt,
-          ymajorgrids=true, grid style={color=sand}, enlarge x limits=0.18,
-          nodes near coords, nodes near coords style={font=\footnotesize\bfseries, yshift=1pt, color=navy},
-          every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=2}]
-        \addplot+[bar shift=0pt, fill=grey, draw=none, error bars/.cd, y dir=both, y explicit,
-                  error bar style={color=navy}]
-          coordinates {(M1,0.331) +- (0,0.022)};
-        \addplot+[bar shift=0pt, fill=teal, draw=none, error bars/.cd, y dir=both, y explicit,
-                  error bar style={color=navy}]
-          coordinates {(M3,0.413) +- (0,0.015) (M4,0.401) +- (0,0.018) (M5,0.403) +- (0,0.010)};
-      \end{axis}
-    \end{tikzpicture}
+    {\large\bfseries\color{teal}M4}\par\vspace{6pt}
+    {\large Cross-Attention}\par\vspace{10pt}
+    {\color{grey}Face \emph{queries} the context.\\Attention picks what\\from the scene and caption\\matters for the face.}
+
+    \column{0.33\textwidth}
+    \centering
+    {\large\bfseries\color{teal}M5}\par\vspace{6pt}
+    {\large Gated Fusion}\par\vspace{10pt}
+    {\color{grey}Learn a per-sample weight\\for each modality.\\The model decides how\\much to trust each source.}
   \end{columns}
-
-  \vspace{4pt}
-  {\color{grey}\small mean $\pm$ std, 5 seeds \quad|\quad dashed: chance (mAP)}\hfill
-  {\Large\bfseries\color{teal}15/15}\;{\small seeds beat face-only}
 \end{frame}
 
 % 6 ------------------------------------------------------------
+\begin{frame}{Result: context helps}
+  \centering
+  {\bfseries mAP (test)}\\[6pt]
+  \begin{tikzpicture}
+    \begin{axis}[ybar, width=0.7\textwidth, height=0.55\textheight,
+        symbolic x coords={M1,M3,M4,M5}, xtick=data, ymin=0, ymax=0.40, bar width=28pt,
+        ymajorgrids=true, grid style={color=sand}, enlarge x limits=0.18,
+        nodes near coords, nodes near coords style={font=\small\bfseries, yshift=1pt, color=navy},
+        every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=2}]
+      \addplot+[bar shift=0pt, fill=grey, draw=none, error bars/.cd, y dir=both, y explicit,
+                error bar style={color=navy}]
+        coordinates {(M1,0.251) +- (0,0.006)};
+      \addplot+[bar shift=0pt, fill=teal, draw=none, error bars/.cd, y dir=both, y explicit,
+                error bar style={color=navy}]
+        coordinates {(M3,0.331) +- (0,0.018) (M4,0.322) +- (0,0.010) (M5,0.341) +- (0,0.009)};
+      \draw[dashed, orange, thick] (rel axis cs:0,0.325) -- (rel axis cs:1,0.325);
+    \end{axis}
+  \end{tikzpicture}
+
+  \vspace{4pt}
+  {\color{grey}\small mean $\pm$ std, 5 seeds \quad|\quad dashed: chance}\hfill
+  {\Large\bfseries\color{teal}15/15}\;{\small seeds beat face-only}
+\end{frame}
+
+% 7 ------------------------------------------------------------
 \begin{frame}{Where the gain is}
   \centering
   \begin{tikzpicture}
-    \begin{axis}[xbar, width=0.9\textwidth, height=0.76\textheight,
+    \begin{axis}[xbar, width=0.82\textwidth, height=0.84\textheight,
         symbolic y coords={Suffering,Anger,Sadness,Annoyance,Disapproval,Pain,Fear,Happiness,Excitement,Engagement},
-        ytick=data, y dir=reverse, xmin=0, xmax=0.85, bar width=6pt, enlarge y limits=0.07,
+        ytick=data, y dir=reverse, xmin=0, xmax=0.85, bar width=5pt, enlarge y limits=0.09,
         xlabel={Average precision (test, one seed)}, xmajorgrids=true, grid style={color=sand},
         legend style={at={(0.97,0.03)}, anchor=south east, font=\small, draw=none, fill=none},
-        legend cell align=left]
+        legend cell align=left, tick label style={font=\small}]
       \addplot[fill=grey, draw=none] coordinates {(0.340,Suffering) (0.279,Anger) (0.199,Sadness)
         (0.357,Annoyance) (0.271,Disapproval) (0.141,Pain) (0.081,Fear) (0.552,Happiness)
         (0.530,Excitement) (0.725,Engagement)};
@@ -194,117 +196,11 @@
         (0.574,Annoyance) (0.541,Disapproval) (0.305,Pain) (0.205,Fear) (0.619,Happiness)
         (0.571,Excitement) (0.675,Engagement)};
       \legend{M1 face-only, M3 late fusion}
-      \node[anchor=east, color=orange, font=\bfseries] at (rel axis cs:0.98,0.82) {negative emotions: big gain};
-      \node[anchor=east, color=grey, font=\bfseries] at (rel axis cs:0.98,0.22) {Engagement: slightly worse};
     \end{axis}
-  \end{tikzpicture}
-\end{frame}
-
-% 7 ------------------------------------------------------------
-\begin{frame}{Caveat: the captions}
-  \centering
-  \begin{tikzpicture}
-    \begin{axis}[xbar, width=0.8\textwidth, height=0.5\textheight,
-        symbolic y coords={Opener In the image,Cut at token limit,Any emotion-lexicon word,Clear emotion word},
-        ytick=data, y dir=reverse, xmin=0, xmax=105, bar width=16pt, enlarge y limits=0.2,
-        xlabel={\% of 4,000 captions}, xmajorgrids=true, grid style={color=sand},
-        nodes near coords, nodes near coords style={font=\small\bfseries, color=navy},
-        every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0}]
-      \addplot[fill=orange, draw=none] coordinates {(90,Opener In the image) (46,Cut at token limit)
-        (28,Any emotion-lexicon word) (9,Clear emotion word)};
-    \end{axis}
-  \end{tikzpicture}
-
-  \vspace{14pt}
-  \begin{tikzpicture}
-    \node[rounded corners=5pt, fill=sand, draw=grey, minimum width=4.1cm, minimum height=0.9cm,
-          font=\bfseries, text=navy] at (0,0) {Weak face baseline};
-    \node[rounded corners=5pt, fill=sand, draw=grey, minimum width=4.1cm, minimum height=0.9cm,
-          font=\bfseries, text=navy] at (4.6,0) {One fixed test set};
-    \node[rounded corners=5pt, fill=sand, draw=grey, minimum width=4.1cm, minimum height=0.9cm,
-          font=\bfseries, text=navy] at (9.2,0) {No best fusion model};
   \end{tikzpicture}
 \end{frame}
 
 % 8 ------------------------------------------------------------
-\begin{frame}{Fusion models: M3, M4, M5}
-  \vspace{6pt}
-
-  % Shared preamble row
-  \begin{tikzpicture}[
-      enc/.style={rounded corners=4pt, fill=sand, draw=grey, minimum width=2.6cm,
-                  minimum height=0.75cm, align=center, font=\small, text=navy},
-      arr/.style={-{Latex[length=2mm]}, line width=1pt, color=grey}]
-    \node[enc] (face)  at (0,0)   {\textbf{Face} 768-d};
-    \node[enc] (text)  at (3.0,0) {\textbf{Caption} 768-d};
-    \node[enc] (scene) at (6.0,0) {\textbf{Scene} 512-d};
-    \node[font=\footnotesize, color=grey, align=center] at (9.3,0)
-      {each projected\\[-3pt]to 256-d};
-    \draw[arr] (face)  -- ++(0,-0.55);
-    \draw[arr] (text)  -- ++(0,-0.55);
-    \draw[arr] (scene) -- ++(0,-0.55);
-  \end{tikzpicture}
-
-  \vspace{8pt}
-  \hrule height 0.4pt \relax
-  \vspace{8pt}
-
-  % Three columns
-  \begin{columns}[T]
-    %--- M3 ---
-    \column{0.32\textwidth}
-    \centering
-    {\small\bfseries\color{teal}M3 \; Late Fusion}\\[4pt]
-    \begin{tikzpicture}[
-        box/.style={rounded corners=4pt, fill=teal, text=white, minimum width=2.4cm,
-                    minimum height=0.65cm, align=center, font=\footnotesize\bfseries},
-        arr/.style={-{Latex[length=2mm]}, line width=1pt, color=grey}]
-      \node[box] (cat) at (0,0) {Concatenate\\[-2pt]\tiny [F\,;\,T\,;\,S] \;(768-d)};
-      \node[box] (mlp) at (0,-1.2) {MLP + LN\\[-2pt]\tiny $\to$ 256-d};
-      \node[box, fill=navy] (head) at (0,-2.4) {Emotion head};
-      \draw[arr] (cat) -- (mlp);
-      \draw[arr] (mlp) -- (head);
-    \end{tikzpicture}
-    \vspace{4pt}
-    {\tiny\color{grey}Equal weight to all modalities}
-
-    %--- M4 ---
-    \column{0.32\textwidth}
-    \centering
-    {\small\bfseries\color{teal}M4 \; Cross-Attention}\\[4pt]
-    \begin{tikzpicture}[
-        box/.style={rounded corners=4pt, fill=teal, text=white, minimum width=2.4cm,
-                    minimum height=0.65cm, align=center, font=\footnotesize\bfseries},
-        arr/.style={-{Latex[length=2mm]}, line width=1pt, color=grey}]
-      \node[box] (attn) at (0,0) {Cross-Attn (4 heads)\\[-2pt]\tiny Q=Face \; KV=[T,S]};
-      \node[box] (ffn)  at (0,-1.2) {Residual + FFN\\[-2pt]\tiny $\to$ 256-d};
-      \node[box, fill=navy] (head) at (0,-2.4) {Emotion head};
-      \draw[arr] (attn) -- (ffn);
-      \draw[arr] (ffn) -- (head);
-    \end{tikzpicture}
-    \vspace{4pt}
-    {\tiny\color{grey}Face \emph{queries} the context}
-
-    %--- M5 ---
-    \column{0.32\textwidth}
-    \centering
-    {\small\bfseries\color{teal}M5 \; Gated Fusion}\\[4pt]
-    \begin{tikzpicture}[
-        box/.style={rounded corners=4pt, fill=teal, text=white, minimum width=2.4cm,
-                    minimum height=0.65cm, align=center, font=\footnotesize\bfseries},
-        arr/.style={-{Latex[length=2mm]}, line width=1pt, color=grey}]
-      \node[box] (gate) at (0,0) {Gate network\\[-2pt]\tiny softmax $\to$ $w_F,w_T,w_S$};
-      \node[box] (mix)  at (0,-1.2) {Weighted sum\\[-2pt]\tiny $w_F F+w_T T+w_S S$};
-      \node[box, fill=navy] (head) at (0,-2.4) {Emotion head};
-      \draw[arr] (gate) -- (mix);
-      \draw[arr] (mix) -- (head);
-    \end{tikzpicture}
-    \vspace{4pt}
-    {\tiny\color{grey}Per-sample modality weights}
-  \end{columns}
-\end{frame}
-
-% 9 ------------------------------------------------------------
 \begin{frame}{Next steps}
   \vspace{20pt}
   \centering
@@ -329,15 +225,8 @@
   \vspace{10pt}
   {\color{sand}\Large in this setup}\par
   \vspace{22pt}
-  \begin{tikzpicture}
-    \node[text=white, align=center] at (0,0)
-      {{\fontsize{30}{32}\selectfont\bfseries 0.25 $\to$ 0.33}\\[1pt]\large mAP};
-    \node[text=white, align=center] at (7,0)
-      {{\fontsize{30}{32}\selectfont\bfseries 0.33 $\to$ 0.41}\\[1pt]\large VAD CCC};
-  \end{tikzpicture}
-  \vspace{20pt}
-
-  {\color{grey}\large but: negative emotions \quad|\quad weak baseline \quad|\quad raw captions}
+  {\fontsize{30}{32}\selectfont\bfseries\color{white}0.25 $\to$ 0.33}\par
+  \vspace{4pt}{\color{sand}\large mAP}
   \vfill
 \end{frame}}
 
